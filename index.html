@@ -1152,7 +1152,7 @@
 
     <!-- EDITABLE EXPLANATION START: revise these paragraphs in your own voice. -->
     <div class="example-box" id="editable-softmax-transition">
-      <div class="example-title">Draft explanation — refine this in your own words</div>
+      <div class="example-title">Draft explanation</div>
       <p>We have made retrieval scores interpretable as relative shares when they are nonnegative. But Example B reveals the next limitation: the correct memory can receive only a slightly larger share than an irrelevant neighbour. Dividing all scores by the same total cannot change their ratios or resolve that ambiguity.</p>
       <p>For example, imagine three books receiving similarity scores <strong>1.00, 0.97, and 0.94</strong>. The first is the best match, yet dividing by their sum gives approximately <strong>34.4%, 33.3%, and 32.3%</strong>. The ranking is correct, but the retrieval is still blurry: almost everyone gets the same vote.</p>
       <p>What we need is not another change of vector length, nor simply another common denominator. We need a new <strong>scoring kernel or transformation</strong> that can increase the relative contrast between competing memories, then produce nonnegative weights that sum to one.</p>
