@@ -1,0 +1,2293 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="An interactive introduction to kernel optimisation for NPUs, using intuition to connect vectors, attention, and efficient computation.">
+    <title>Kernel Optimisation for NPU | Kernel Design for NPU</title>
+
+
+
+    <!-- MathJax for rendering equations -->
+
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+
+
+    <style>
+
+        /* Clean, academic style */
+
+        body {
+
+            font-family: Georgia, 'Times New Roman', Times, serif;
+
+            line-height: 1.6;
+
+            color: #333;
+
+            max-width: 800px;
+
+            margin: 0 auto;
+
+            padding: 2rem 1rem;
+
+            background-color: #fdfdfd;
+
+        }
+
+        h1, h2, h3 {
+
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+
+            color: #111;
+
+            border-bottom: 1px solid #eaeaea;
+
+            padding-bottom: 0.3em;
+
+            margin-top: 1.5em;
+
+        }
+
+        h1 { font-size: 2.2rem; margin-bottom: 0.2em; }
+
+        h2 { font-size: 1.5rem; color: #444; }
+
+        .subtitle { font-style: italic; color: #666; margin-top: 0; margin-bottom: 2em; }
+
+
+
+        .intro-text {
+
+            font-size: 1.1em;
+
+            color: #2c3e50;
+
+            line-height: 1.7;
+
+            margin-bottom: 2em;
+
+        }
+
+        hr {
+
+            border: 0;
+
+            height: 1px;
+
+            background: #eaeaea;
+
+            margin: 3em 0;
+
+        }
+
+
+
+        a { color: #0366d6; text-decoration: none; }
+
+        a:hover { text-decoration: underline; }
+
+
+
+        code {
+
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+            background-color: #f6f8fa;
+
+            padding: 0.2em 0.4em;
+
+            border-radius: 3px;
+
+            font-size: 85%;
+
+        }
+
+
+
+        .math-block {
+
+            background-color: #f6f8fa;
+
+            padding: 1em;
+
+            border-radius: 5px;
+
+            overflow-x: auto;
+
+            text-align: center;
+
+            margin: 1.5em 0;
+
+            border-left: 4px solid #0366d6;
+
+        }
+
+        .example-box {
+
+            border: 1px solid #e1e4e8;
+
+            padding: 1em;
+
+            border-radius: 5px;
+
+            background: #fff;
+
+            margin: 1.5em 0;
+
+        }
+
+        .example-title {
+
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+            font-weight: bold;
+
+            font-size: 0.9em;
+
+            text-transform: uppercase;
+
+            color: #555;
+
+            margin-bottom: 0.5em;
+
+        }
+
+        .graph-container {
+
+            text-align: center;
+
+            margin: 2em 0;
+
+            background: #fff;
+
+            padding: 1em;
+
+            border: 1px solid #eaeaea;
+
+            border-radius: 5px;
+
+            box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+
+        }
+
+
+
+        /* =========================================================
+
+           STEP-BY-STEP DEMOS
+
+           ========================================================= */
+
+        .demo {
+
+            border: 1px solid #e1e4e8;
+
+            border-radius: 8px;
+
+            background: #fff;
+
+            margin: 2em 0;
+
+            padding: 1em 1em 0.8em;
+
+            box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+
+        }
+
+        .demo-title {
+
+            font-weight: bold; font-size: 0.85em; text-transform: uppercase;
+
+            color: #555; margin-bottom: 0.4em; letter-spacing: 0.02em;
+
+        }
+
+        .demo-stage { overflow-x: auto; padding: 0.6em 0; }
+
+        .demo-caption {
+
+            min-height: 4.6em; font-size: 0.93em; line-height: 1.5; color: #2c3e50;
+
+            background: #f9fafb; border-radius: 6px; padding: 0.7em 0.9em; margin-top: 0.4em;
+
+        }
+
+        .demo-controls {
+
+            display: flex; align-items: center; justify-content: center;
+
+            gap: 10px; margin-top: 0.8em; flex-wrap: wrap;
+
+        }
+
+        .demo-controls button {
+
+            font: inherit; font-size: 0.85em; padding: 0.35em 0.9em; cursor: pointer;
+
+            border: 1px solid #d0d7de; background: #f6f8fa; color: #24292e; border-radius: 6px;
+
+        }
+
+        .demo-controls button:hover:not(:disabled) { background: #eaeef2; }
+
+        .demo-controls button:disabled { opacity: 0.4; cursor: default; }
+
+        .demo-controls button.primary { background: #0366d6; border-color: #0366d6; color: #fff; }
+
+        .demo-controls button.primary:hover:not(:disabled) { background: #0256b3; }
+
+        .dots { display: flex; gap: 7px; }
+
+        .dots span {
+
+            width: 10px; height: 10px; border-radius: 50%; background: #d0d7de;
+
+            cursor: pointer; transition: background .3s, transform .3s;
+
+        }
+
+        .dots span.on { background: #0366d6; transform: scale(1.25); }
+
+
+
+        /* matrix grid */
+
+        .mgrid { display: grid; gap: 6px; justify-content: center; align-items: center; font-size: 14px; }
+
+        .cell {
+
+            height: 44px; display: flex; align-items: center; justify-content: center;
+
+            border-radius: 6px; background: #f6f8fa; color: #24292e;
+
+            font-family: "SFMono-Regular", Consolas, Menlo, monospace; font-size: 15px;
+
+            transition: background .4s, opacity .4s, box-shadow .4s, color .4s;
+
+            box-sizing: border-box;
+
+        }
+
+        .cell.blank { background: none; }
+
+        .cell.ghost { background: transparent; border: 1px dashed #dde1e6; color: #bbb; }
+
+        .cell.lbl {
+
+            background: none; font-family: inherit; font-size: 12px; color: #666;
+
+            justify-content: flex-end; text-align: right; line-height: 1.2;
+
+        }
+
+        .cell.sym { background: none; font-size: 20px; color: #999; font-family: inherit; }
+
+        .cell.hdr {
+
+            flex-direction: column; line-height: 1.2; background: none; font-family: inherit;
+
+            height: auto; min-height: 36px; padding: 2px 0; border-bottom: 3px solid transparent; border-radius: 0;
+
+        }
+
+        .cell.hdr b { font-size: 13px; color: #222; }
+
+        .cell.hdr small { color: #888; font-size: 10.5px; }
+
+        .cell.hdr.hl-col { border-bottom-color: #0366d6; }
+
+
+
+        .cell.val  { background: #d1e5fd; }
+
+        .cell.key.on { background: #fde0e0; }
+
+        .cell.key.off { background: #fbf1f1; color: #aaa; }
+
+        .cell.qry.on { background: #ffe3a3; }
+
+        .cell.qry.off { background: #fff6e0; color: #aaa; }
+
+        .cell.mem  { background: #eef1f4; }
+
+        .cell.mem.new { background: #c9f2c9; box-shadow: 0 0 10px rgba(40,180,40,.25); }
+
+        .cell.mem.dim { opacity: .25; }
+
+        .cell.mem.hl  { background: #b8ecb8; box-shadow: 0 0 10px rgba(40,180,40,.3); }
+
+        .cell.score { background: #fff4dc; }
+
+        .cell.score.on { background: #ffe3a3; font-weight: bold; }
+
+        .cell.score.off { opacity: .5; }
+
+        .cell.out { background: #b8ecb8; font-weight: bold; box-shadow: 0 0 10px rgba(40,180,40,.3); }
+
+        .cell.bar {
+
+            background-image: linear-gradient(to top, var(--bc, rgba(0,0,0,.15)) calc(var(--p, 0) * 100%), transparent 0);
+
+        }
+
+        .cell.key.bar { --bc: rgba(215,58,73,.35); }
+
+        .cell.qry.bar { --bc: rgba(240,160,0,.45); }
+
+
+
+        @keyframes pop { from { transform: scale(.45); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .pop { animation: pop .5s ease backwards; }
+
+
+
+        /* crosstalk demo & orthogonal demo shared layout */
+
+        .d3 { display: flex; flex-wrap: wrap; gap: 1.2em; align-items: flex-start; }
+
+        .d3-left { flex: 0 0 340px; text-align: center; margin: 0 auto; }
+
+        .d3-right { flex: 1 1 300px; min-width: 280px; }
+
+        .basis-space {
+            width: 100%; max-width: 340px; overflow: visible;
+            background: #fff; border: 1px solid #eef1f4; border-radius: 8px;
+        }
+
+        .basis-scorebox {
+            margin-top: .45em; padding: .5em .65em; border: 1px solid #e6e9ed;
+            border-radius: 6px; background: #fafbfc; text-align: left;
+            font: 12px/1.45 "SFMono-Regular", Consolas, Menlo, monospace; color: #444;
+        }
+
+        .basis-scorebox b { color: #222; }
+
+        .basis-explainer {
+            margin: .55em 0 0; font-size: 12px; line-height: 1.45; color: #66707a;
+            text-align: left;
+        }
+
+        .alpha-note {
+            background: #f7f9fb; border-left: 4px solid #6f42c1; padding: .75em .9em;
+            border-radius: 5px; margin: 1em 0; font-size: .95em; line-height: 1.55;
+        }
+
+        .alpha-note strong { color: #4f2d7f; }
+
+        .panel { margin-bottom: .8em; opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s; pointer-events: none; }
+
+        .panel.show { opacity: 1; transform: none; pointer-events: auto; }
+
+        .ptitle { font-size: 11.5px; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: .02em; margin-bottom: .35em; }
+
+        .brow { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+
+        .blab { width: 56px; color: #555; flex: none; }
+
+        .btrack { flex: 1; height: 26px; background: #f6f8fa; border-radius: 5px; display: flex; overflow: hidden; }
+
+        .bseg {
+
+            height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;
+
+            font-size: 11px; font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+
+            transition: width .6s ease; white-space: nowrap; overflow: hidden;
+
+        }
+
+        .b1 { background: #4c9be8; }
+
+        .b2 { background: #e5736f; }
+
+        .bval { width: 82px; flex: none; font-family: "SFMono-Regular", Consolas, Menlo, monospace; font-size: 12.5px; color: #444; }
+
+        .legend { font-size: 12px; color: #666; margin-bottom: 4px; }
+
+        .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+
+        .legend i:first-child { margin-left: 0; }
+
+        .verdict { padding: .6em .8em; border-radius: 6px; font-size: 13.5px; line-height: 1.45; background: #fff5f5; border-left: 4px solid #d73a49; }
+
+        .verdict.ok { background: #f3fbf4; border-left-color: #2da44e; }
+
+        .slider-row { font-size: 13px; color: #444; }
+
+        .slider-row input { width: 100%; margin: 4px 0 0; }
+
+        /* normalisation section */
+        .norm-grid { display: flex; flex-wrap: wrap; gap: 1em; align-items: stretch; }
+        .norm-card { flex: 1 1 320px; min-width: 300px; border: 1px solid #eaeaea; border-radius: 8px; background: #fff; padding: 0.85em; box-shadow: 0 4px 6px rgba(0,0,0,0.02); }
+        .norm-card h3 { margin: 0 0 0.5em; font-size: 1rem; border: none; padding: 0; color: #222; }
+        .norm-card p { margin: 0.55em 0; font-size: 0.93em; color: #445; }
+        .norm-pill { display: inline-block; padding: 0.18em 0.5em; border-radius: 999px; font-size: 12px; font-family: "SFMono-Regular", Consolas, Menlo, monospace; background: #f6f8fa; color: #444; margin-right: 6px; margin-bottom: 6px; }
+        .norm-pills { margin-top: 0.35em; }
+        .norm-takeaway { margin-top: 1em; padding: 0.8em 0.9em; border-left: 4px solid #0366d6; background: #f6f8fa; border-radius: 6px; font-size: 0.95em; color: #2c3e50; }
+        .norm-formula { background: #f6f8fa; border-radius: 6px; padding: 0.7em 0.9em; margin: 1em 0; font-size: 0.95em; }
+
+
+        .norm-live-layout { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+        .norm-figure { flex: 0 1 365px; max-width:100%; margin:0 auto; }
+        #norm-live-svg { display:block; width:100%; max-width:360px; border-radius:8px; border:1px solid #e8ebef; background:white; }
+        .norm-live-right { flex:1 1 250px; min-width:235px; padding-top:12px; }
+        .norm-live-verdict { padding:11px 13px; background:#f7f9fb; border-left:3px solid #4c9be8; border-radius:5px; font-size:13.5px; line-height:1.55; margin-top:12px; }
+        .norm-live-note { color:#555; font-size:12px; margin-top:13px; line-height:1.6; }
+        .norm-score-line { display:grid; grid-template-columns:54px 1fr 52px; gap:8px; align-items:center; margin:11px 0; font-size:12px; }
+        .norm-score-track { background:#eef1f4; height:20px; border-radius:4px; overflow:hidden; }
+        .norm-score-fill { height:100%; transition:width .5s ease; }
+        .norm-score-line b { font-family:Consolas,monospace; font-weight:500; text-align:right; }
+        .norm-compare { display:flex; flex-wrap:wrap; gap:16px; }
+        .norm-column { flex:1 1 265px; min-width:245px; }
+        .norm-temp-control { margin-top:1.25em; background:#f7f9fb; padding:12px 15px; border-radius:6px; }
+        .norm-temp-hints { display:flex; justify-content:space-between; font-size:11px; color:#66707a; }
+
+        /* key/query normalisation demo */
+        .norm-key-wrap { display:flex; flex-wrap:wrap; gap:18px; align-items:flex-start; }
+        .norm-key-left { flex:0 1 360px; max-width:100%; margin:0 auto; text-align:center; }
+        .norm-key-right { flex:1 1 300px; min-width:270px; }
+        .norm-key-space { width:100%; max-width:360px; overflow:visible; background:#fff; border:1px solid #eef1f4; border-radius:8px; }
+        .norm-key-note { background:#f7f9fb; border-left:4px solid #2da44e; padding:.75em .9em; border-radius:6px; margin:.9em 0; font-size:.95em; line-height:1.55; color:#334155; }
+        .norm-key-formula { background:#fafbfc; border:1px solid #e6e9ed; border-radius:6px; padding:.7em .85em; margin-top:.8em; font-size:13px; line-height:1.55; }
+        .norm-key-stat { font:12px/1.45 "SFMono-Regular", Consolas, Menlo, monospace; color:#445; margin-top:.45em; text-align:left; display:inline-block; background:#fafbfc; border:1px solid #e6e9ed; border-radius:6px; padding:.55em .7em; }
+        .energy-bars { margin-top:.8em; }
+        .energy-bars .brow { margin:8px 0; }
+        .norm-key-space line, .norm-key-space circle, .norm-key-space text { transition: opacity .45s ease, stroke-width .45s ease; }
+        .norm-key-space { box-shadow: 0 8px 24px rgba(15,23,42,.06); }
+        .example-mini-title { margin:0 0 .5em; font-size:1rem; color:#243447; }
+        .norm-key-bridge { margin:.75em 0 0; color:#445; font-size:.95em; }
+
+        /* embedding / feature space intro */
+        /* Spacious, self-contained perspective 3D embedding scene */
+        .embedding-showcase { margin: 2em 0; padding: 22px; border: 1px solid #e1e5ea; border-radius: 14px; background: #fff; box-shadow: 0 8px 28px rgba(25,38,59,.045); }
+        .embedding-eyebrow { font: 700 11px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing: .1em; color:#687486; text-transform:uppercase; margin-bottom: 7px; }
+        .embedding-showcase h3 { margin:0 0 5px; padding:0; border:0; font-size:1.35em; }
+        .embedding-subtitle { margin:0 0 20px; color:#667180; font-size:.94em; }
+        .embedding-canvas-shell { position:relative; height: min(620px,70vw); min-height:400px; background:radial-gradient(ellipse at 50% 40%,#fff 5%,#f7f9fd 100%); border:1px solid #e6eaf0; border-radius:12px; overflow:hidden; }
+        .embedding-canvas-shell canvas { width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+        .embedding-canvas-shell canvas:active { cursor:grabbing; }
+        .embedding-corner { position:absolute; left:19px; top:17px; pointer-events:none; font:12px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#64748b; }
+        .embedding-corner strong { color:#344054; font-weight:650; }
+        .embedding-hint {position:absolute; right:16px; bottom:14px; pointer-events:none; color:#687486; background:rgba(255,255,255,.92); padding:7px 11px; border:1px solid #e5eaf1; border-radius:99px; font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+        .embedding-actions {display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:12px; padding:15px 0 0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+        .embedding-action-group {display:flex; flex-wrap:wrap; gap:7px;}
+        .embedding-actions button { border:1px solid #dde3ec; background:white; border-radius:7px; color:#475467; padding:9px 12px; font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; cursor:pointer; }
+        .embedding-actions button:hover {background:#f5f7fc;}
+        .embedding-actions button.active {background:#eaf2fe; border-color:#98bdf5; color:#155fc2;}
+        .embedding-key {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:15px 0 18px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+        .embedding-key > div { border:1px solid #e9edf3; padding:11px 13px; border-radius:9px; background:#fafbfd; font-size:12px; }
+        .embedding-key strong { display:block; font-size:13px; color:#2d3748; margin-bottom:3px; }
+        .embedding-dot {display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px;}
+        .embedding-key small {font-size:11px; color:#697586;}
+        .embedding-detail {display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start; margin-top:10px;}
+        .embedding-detail p {margin:.35em 0 .8em; font-size:.95em;}
+        .embedding-formula {background:#f5f8fd; border-left:3px solid #3478d4; border-radius:6px; padding:12px 14px; font-size:14px; line-height:1.8;}
+        .embedding-list {display:grid;gap:6px; margin-top:5px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+        .embedding-list button { text-align:left; padding:10px 12px;border:1px solid #e8edf4;border-radius:8px;background:#fff;cursor:pointer;font:12px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#485466; }
+        .embedding-list button strong {display:block;color:#273449;font-size:13px;}
+        .embedding-list button.active {border-color:#a6c7fa;background:#f2f7ff;}
+        .embedding-note {margin-top:17px; padding:13px 15px; background:#f8fafc; border-left:3px solid #64748b; color:#475467; border-radius:6px; font-size:.93em;}
+        @media (max-width:650px) { .embedding-showcase{padding:12px;} .embedding-canvas-shell{height:440px;min-height:360px;} .embedding-key{grid-template-columns:1fr;} .embedding-detail{grid-template-columns:1fr;} .embedding-corner{top:9px;left:10px;} .embedding-hint{right:8px;bottom:8px;font-size:10px;} }
+    
+        /* Example A.1: paired RMSNorm geometry */
+        #demo-keynorm { margin:1.2em 0 0.4em; }
+        .rms-two-layout { display:flex; flex-wrap:wrap; align-items:flex-start; gap:22px; }
+        .rms-two-plot { flex:1.5 1 430px; min-width:0; }
+        .rms-two-detail { flex:1 1 240px; min-width:215px; text-align:left; padding-top:4px; }
+        #rms-two-svg { display:block; width:100%; background:radial-gradient(ellipse at 50% 45%,#ffffff 32%,#f9fbfe 100%); border:1px solid #e4e9ef; border-radius:12px; box-shadow:0 6px 22px rgba(27,50,80,.045); }
+        #rms-two-svg .rms-axis-label { font:12px system-ui,sans-serif; fill:#8995a2; }
+        #rms-two-svg .rms-vector-label { font:600 17px system-ui,sans-serif; }
+        #rms-two-svg .rms-ring-label { font:600 13px system-ui,sans-serif; fill:#665db2; }
+        #rms-two-svg #rms-circle, #rms-two-svg #rms-radius-text, #rms-two-svg #rms-projections, #rms-two-svg #rms-query-layer, #rms-two-svg #rms-right-angle {transition:opacity .55s ease;}
+        .rms-plot-legend { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin:.55em 0 0; color:#687586; font:11.5px system-ui,sans-serif; }
+        .rms-plot-legend span { display:inline-flex; align-items:center; gap:5px; }
+        .rms-plot-legend i { width:8px; height:8px; border-radius:50%; }
+        .rms-two-status { padding:15px; border-radius:9px; border-left:4px solid #7f8de5; background:#f7f9fe; font:14px/1.55 system-ui,sans-serif; color:#334155; }
+        .rms-two-status strong { font-size:14px; color:#243447; }
+        .rms-two-status p {margin:.5em 0 0; }
+        .rms-energy-card { border:1px solid #e8edf1; border-radius:9px; padding:14px; margin-top:13px; font:12px/1.5 system-ui,sans-serif; }
+        .rms-energy-card>b { display:block; margin-bottom:10px; color:#334155; }
+        .rms-energy-name { font-weight:600; color:#596678; margin:10px 0 5px; }
+        .rms-energy-track { display:flex; width:100%; height:16px; overflow:hidden; background:#f0f3f7; border-radius:5px; }
+        .rms-energy-track>div {height:100%; transition:width .65s cubic-bezier(.19,1,.22,1);}
+        .rms-energy-nums {font:11px/1.5 Consolas,monospace; color:#718096; margin-top:4px; transition:opacity .4s;}
+        .rms-two-math { margin-top:14px; background:#fafbfc; border:1px solid #edf0f4; border-radius:7px; padding:12px; font:12px/1.5 Consolas,monospace; color:#334155; }
+        .rms-two-footnote { color:#75808e; font:12px/1.5 system-ui,sans-serif; margin-top:12px; }
+        @media (max-width:650px) { .rms-two-plot {flex-basis:100%;} .rms-two-detail {flex-basis:100%;} }
+
+
+        /* retrieval-score normalisation walkthrough */
+        .score-w-layout { display:flex; flex-wrap:wrap; gap:18px; align-items:stretch; }
+        .score-w-panel { flex:1 1 285px; min-width:245px; padding:18px; border-radius:10px; border:1px solid #e8ecf0; background:#fff; }
+        .score-w-panel .ptitle { font-size:12px; margin-bottom:16px; }
+        .score-w-bar { display:grid; grid-template-columns:65px minmax(0,1fr) 60px; gap:9px; align-items:center; margin:15px 0; font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+        .score-w-track { height:24px; background:#f0f2f6; border-radius:5px; overflow:hidden; }
+        .score-w-fill { height:100%; border-radius:5px; transition: width .7s cubic-bezier(.2,.7,.2,1); }
+        .score-w-total { border-top:1px solid #e9edf1; margin-top:17px; padding-top:14px; font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#455469; }
+        .score-w-equation { min-height:65px; font:14px/1.65 Consolas,monospace; color:#263449; }
+        .score-w-vector { margin:15px 0; font:14px/1.65 Consolas,monospace; border-radius:7px; background:#f7f9fc; padding:13px; min-height:50px; }
+        .score-w-insight { border-left:3px solid #4c9be8; border-radius:5px; background:#f6f8fb; font-size:13px; line-height:1.6; padding:12px; color:#354156; }
+
+
+        /* One-hot library: deliberately impossible matrix growth */
+        .library-growth { margin:1.65em 0 2.15em; padding:19px 20px 16px; background:#fff; border:1px solid #e1e6ed; border-radius:12px; box-shadow:0 7px 25px rgba(21,39,68,.045); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+        .library-growth-head { display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:10px; margin-bottom:15px; }
+        .library-growth-head strong {display:block; font-size:15px; color:#223047;}
+        .library-growth-head span {display:block; font-size:12px; color:#718096; margin-top:3px;}
+        .library-growth-tag {font-size:11px; background:#f0f5ff; color:#315b9e; padding:5px 9px; border-radius:20px; white-space:nowrap;}
+        .library-growth-stats {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin-bottom:14px;}
+        .library-growth-stat {background:#f8fafc; border:1px solid #e9edf2; border-radius:8px; padding:10px 12px; min-width:0;}
+        .library-growth-stat small {display:block; font-size:10px; color:#788595; margin-bottom:2px;}
+        .library-growth-stat b {font:600 clamp(15px,2.9vw,23px)/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#27364c; font-variant-numeric:tabular-nums;}
+        .library-growth-frame {border:1px solid #e6ebf1; background:linear-gradient(140deg,#fff,#fbfcff); border-radius:9px; overflow:hidden;}
+        .library-growth-frame canvas {display:block; width:100%;height:auto; aspect-ratio:780/220;}
+        .library-growth-floor {display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; font-size:11px; color:#7a8796; padding:9px 4px 3px;}
+        .library-growth-controls {display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:16px 0 10px;}
+        .library-growth-controls input {flex:1 1 230px; accent-color:#2563eb; cursor:pointer;}
+        .library-growth-controls button {padding:7px 13px; background:#f5f8ff; color:#26528f; border:1px solid #ccd9ef; border-radius:7px; font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; cursor:pointer;}
+        .library-growth-ticks {display:flex; justify-content:space-between; gap:4px; font:11px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#697889; margin-top:-1px;}
+        .library-growth-ticks span {width:20%; text-align:center;}
+        .library-growth-message {background:#f7f9fd; border-left:3px solid #6386bf; color:#364458; border-radius:5px; padding:11px 13px; font-size:13px; line-height:1.55; min-height:40px; margin-top:13px;}
+        .library-growth-math {font:12px/1.5 Consolas,Menlo,monospace; color:#5f7085; margin:13px 2px 0; overflow-wrap:anywhere;}
+        @media (max-width:520px) {.library-growth{padding:12px}.library-growth-stats{gap:5px}.library-growth-stat{padding:8px}.library-growth-stat b{font-size:15px}.library-growth-ticks{font-size:9px}}
+
+    </style>
+
+    <style>
+        .article-nav { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 0 2.4rem; padding:0 0 1rem; border-bottom:1px solid #eaeaea; font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+        .article-nav a { color:#315c48; font-weight:600; }
+        .article-collection { display:inline-block; margin:0 0 .4rem; color:#56745e; font:700 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:.12em; text-transform:uppercase; }
+        @media (max-width:520px) { .article-nav { align-items:flex-start; flex-direction:column; } }
+    </style>
+
+</head>
+
+<body>
+
+
+
+    <nav class="article-nav" aria-label="Article navigation">
+        <a href="../../">← All articles</a>
+        <a href="../../#kernel-design-for-npu">Kernel Design for NPU</a>
+    </nav>
+
+    <div class="article-collection">Kernel Design for NPU · Foundations</div>
+    <h1>Kernel Optimisation for NPU</h1>
+
+    <p class="subtitle">Mapping Math to Intuition</p>
+
+
+
+    <div class="intro-text">
+
+        <p>In High school, my rebellious teenage phase forced me to believe that generalised conventions and equations were archaic forms of understanding math as they were devoid of any intuition. To me, if anything had to make sense, it needed to be intuitive. But I have grown to realise that despite being a great launcher for building motivation and appreciation for something, it should not be a self made ceiling wherein it prevents you from seeing how this form generalises over multiple domains.</p>
+
+
+
+        <p>And I guess fundamentally, that is what I will try to achieve through this blog. We will use intuition to formulate a theory and then feed it back to the equation itself, and then see how our intuition was a special case or implementation of a more general natural phenomenon.</p>
+
+    </div>
+
+
+
+    <h2>Feature Space and Semantic Vectors</h2>
+
+    <p>One of the most fundamental prerequisites we need before proceeding further is an intuition for an <strong>n-dimensional feature space</strong>. In such a space, every point can be interpreted as carrying semantic meaning, and every vector can be decomposed into a sum of components along different basis directions.</p>
+
+    <p>Ideally, we like to think of these basis directions as being <em>independent</em> or close to orthogonal, so that each coordinate reflects a different component of meaning. In the simple visual examples below, we attach easy human-readable meanings to those components. In real large language models, however, the learned basis functions are usually not so cleanly interpretable to us.</p>
+
+    <section class="embedding-showcase" aria-label="Interactive three-dimensional embedding space">
+        <div class="embedding-eyebrow">Interactive geometry · 3 dimensions</div>
+        <h3>Meaning as a point in feature space</h3>
+        <p class="embedding-subtitle">Three independent feature directions form a coordinate system. Each concept is a vector obtained by combining them.</p>
+        <div class="embedding-canvas-shell">
+            <canvas id="semantic-3d" role="img" aria-label="Rotatable perspective 3D scene showing the Space, Romance, Mystery basis axes and three semantic embedding vectors"></canvas>
+            <div class="embedding-corner"><strong>3D FEATURE SPACE</strong><br>Perspective projection · orthogonal basis</div>
+            <div class="embedding-hint">Drag to rotate · Scroll to zoom</div>
+        </div>
+        <div class="embedding-actions">
+            <div class="embedding-action-group" id="embedding-controls">
+                <button type="button" class="active" data-mode="all">All meanings</button>
+                <button type="button" data-mode="components">Show decomposition</button>
+                <button type="button" data-mode="basis">Basis only</button>
+            </div>
+            <button type="button" id="embedding-reset">↺ Reset view</button>
+        </div>
+        <div class="embedding-key">
+            <div><strong><span class="embedding-dot" style="background:#3274c8"></span>b₁ · Space</strong><small>Feature 1 · horizontal basis direction</small></div>
+            <div><strong><span class="embedding-dot" style="background:#e48b48"></span>b₂ · Romance</strong><small>Feature 2 · independent ground-plane direction</small></div>
+            <div><strong><span class="embedding-dot" style="background:#8b5cc4"></span>b₃ · Mystery</strong><small>Feature 3 · vertical basis direction</small></div>
+        </div>
+        <div class="embedding-detail">
+            <div>
+                <div class="embedding-eyebrow">Select an embedding</div>
+                <div class="embedding-list" id="embedding-tokens">
+                    <button type="button" data-token="0" class="active"><strong><span style="color:#179782">●</span> A · Space opera</strong>Mostly Space, with Mystery and a trace of Romance</button>
+                    <button type="button" data-token="1"><strong><span style="color:#dc7791">●</span> B · Romantic thriller</strong>Romance and Mystery, less Space</button>
+                    <button type="button" data-token="2"><strong><span style="color:#ac7a27">●</span> C · Sci-fi romance</strong>Space and Romance, with some Mystery</button>
+                </div>
+            </div>
+            <div>
+                <div class="embedding-eyebrow">Vector decomposition</div>
+                <div class="embedding-formula" id="embedding-description">
+                    <strong>A · Space opera</strong><br>
+                    x = 0.80 b₁ + 0.10 b₂ + 0.60 b₃<br>
+                    Coordinates: [0.80, 0.10, 0.60]
+                </div>
+                <p>The dotted component path shows how to reach the selected vector by walking along each of the three independent basis directions.</p>
+            </div>
+        </div>
+        <div class="embedding-note"><strong>These labels are intentionally illustrative.</strong> We call the axes “Space”, “Romance”, and “Mystery” to make coordinates intuitive. Learned features in real language models need not coincide with individual human-readable concepts; semantic information can be distributed across many directions. An orthogonal coordinate basis is a mathematical convenience, not a claim that an LLM discovers three neat semantic axes.</div>
+        <p style="font-size:.94em;margin:15px 0 0;color:#566274;"><strong>Why the next diagrams use 2D:</strong> they keep the same vector-space mathematics, but restrict attention to two coordinates so the transformations, dot products, and crosstalk can be seen without a camera.</p>
+    </section>
+
+    <div class="math-block">
+        \[
+        x = c_1 b_1 + c_2 b_2 + c_3 b_3,
+        \qquad
+        x \in \mathbb{R}^3.
+        \]
+    </div>
+
+    <p>So when we later speak about a key, query, or value being represented by a vector, what we really mean is that it is a point in such a feature space. Its coordinates tell us how much of each basis component is present.</p>
+
+    <hr>
+
+
+
+    <h2>Rediscovering SoftMax as a Kernel Function</h2>
+
+
+
+    <p>When building intuition for understanding the attention mechanism, I like to think of standard self-attention as a divergence from a more natural mathematical progression: starting with a classical outer-product memory accumulation mechanism and gradually arriving at linear attention.</p>
+
+    <p>I bring this up here because the softmax function represents an interesting junction in this journey. It is at this point that we can either follow the path towards standard softmax self-attention or continue exploring linear attention, eventually leading us towards more advanced architectures such as Gated Delta Networks and Kimi Linear Attention, and further explorations into recurrent state-space models like Mamba.</p>
+
+    <p>Rather than starting with attention as a fully formed mechanism, I want to understand how these ideas emerge from simpler mathematical principles, what limitations motivate each transformation, and why different architectures take different paths.</p>
+
+    <p>So, we begin with the most fundamental building block: <strong>the memory update mechanism.</strong></p>
+
+
+
+    <p>Ideally, when we think of "memory" as accumulated context or piece of information that is encoded in our d dimensional space as a vector, then it makes sense to think of it as a library that holds this info. To have no interference whatsoever, we would have the keys acting as an index that points to the location of the info (which we would call value). Since the keys are encoded as one-hot encoding, the position of the 1 is the position of the required value in the memory. Then the query would just be just be mathing that position.</p>
+
+
+
+    <div class="math-block">
+
+        \[
+
+        \text{Match}(q_i, k_j) = q_i^T k_j = \delta_{ij} =
+
+        \begin{cases}
+
+        1 & \text{if } i = j \\
+
+        0 & \text{if } i \neq j
+
+        \end{cases}
+
+        \]
+
+    </div>
+
+
+
+    <div class="example-box">
+
+        <div class="example-title">Example: One-Hot Keys (The Library)</div>
+
+        <p>Suppose our memory has 3 slots. The keys are just the standard basis vectors (one-hot encodings):</p>
+
+        <p>\(k_1 = [1, 0, 0]^T\), \(k_2 = [0, 1, 0]^T\), \(k_3 = [0, 0, 1]^T\)</p>
+
+        <p>If we want to retrieve the value at the second slot, our query is simply \(q = [0, 1, 0]^T\). Taking the dot product with the keys gives us:</p>
+
+        <p>\(q^T k_1 = 0\), \(q^T k_2 = 1\), \(q^T k_3 = 0\).</p>
+
+        <p>This perfectly selects the second value with a weight of 1, and zeroes out the rest.</p>
+
+    </div>
+
+
+
+    <!-- DEMO 1: ONE-HOT LIBRARY -->
+
+    <div class="demo" id="demo1">
+
+        <div class="demo-title">Animation: one-hot keys &mdash; fill the slots, then query</div>
+
+        <div class="demo-stage"></div>
+
+        <div class="demo-caption"></div>
+
+        <div class="demo-controls"></div>
+
+    </div>
+
+
+
+    <p>As easy and intuitive as it sounds, the "library" analogy comes with the same limitation mathematically. If every book needs a new slot, every piece of info or value would also need a new slot. Imagine every piece of context updating the column count by 1. Therein lies the need for superposition. This allows us to take advantage of the d dimensional space more.</p>
+
+
+
+
+    <section class="library-growth" id="library-growth" aria-label="Interactive visualisation showing one-hot memory growing with the number of books">
+      <div class="library-growth-head">
+        <div><strong>What happens if every memory needs its own column?</strong><span>Same three genre features · increasingly many independent one-hot slots</span></div>
+        <div class="library-growth-tag">THE LIBRARY KEEPS GROWING</div>
+      </div>
+      <div class="library-growth-stats">
+        <div class="library-growth-stat"><small>Books / stored items</small><b id="library-count">3</b></div>
+        <div class="library-growth-stat"><small>Memory matrix dimensions</small><b id="library-shape">3 × 3</b></div>
+        <div class="library-growth-stat"><small>Scalar entries in M</small><b id="library-entries">9</b></div>
+      </div>
+      <div class="library-growth-frame"><canvas id="library-growth-canvas" width="780" height="220" role="img" aria-label="Three-row memory matrix which expands from three columns to thousands of columns"></canvas></div>
+      <div class="library-growth-floor"><span>Rows: Sci-Fi · Romance · Mystery (fixed)</span><span id="library-window">3 of 3 columns visible</span></div>
+      <div class="library-growth-controls"><button id="library-growth-play" type="button">▶ Grow the library</button><input id="library-growth-slider" type="range" min="0" max="4" step="1" value="0" aria-label="Number of one-hot memory slots"></div>
+      <div class="library-growth-ticks"><span>3</span><span>12</span><span>128</span><span>1,024</span><span>8,192</span></div>
+      <div class="library-growth-message" id="library-growth-message" aria-live="polite">Three books, three columns. Every stored value gets a perfectly isolated slot. So far, this is wonderfully simple.</div>
+      <div class="library-growth-math" id="library-growth-math">M ∈ ℝ^(3 × 3) — one distinct basis key for each of the 3 books.</div>
+    </section>
+
+    <h2>Superposition</h2>
+
+
+
+    <p>As hinted above, now is a good time to put the library analogy to rest. To think of your books as being distributed across different slots such that each slot corresponds to different parts of different books is probably where I would draw the line and say it is a futile exercise to carry the analogy further. Although while typing this out, we could in fact push this further if we rephrase the analogy from referring to single books and towards topics. Now a "slot" or value can be a genre or theme, so that a book can be distributed among them. When we have a key that tells us which book we want, it can be seen as a weighted sum of different values or genres.</p>
+
+
+
+    <p>In this analogy: the <strong>Value (\(v\))</strong> is the genre profile (e.g., how much Sci-Fi vs. Romance). The <strong>Key (\(k\))</strong> is the thematic fingerprint or index (e.g., a mix of "Space" and "Castle"). The <strong>Memory (\(M\))</strong> is the accumulated library.</p>
+
+
+
+    <p>Mathematically, if we have a value vector \(v \in \mathbb{R}^m\) and a distributed key vector \(k \in \mathbb{R}^n\), the memory update is an outer product \(v k^T\) (an \(m \times n\) matrix) accumulated into the memory state \(M\):</p>
+
+
+
+    <div class="math-block">
+
+        \[
+
+        M = \sum_{i=1}^{t} v_i k_i^T
+
+        \]
+
+    </div>
+
+
+
+    <div class="example-box">
+
+        <div class="example-title">Example A: Ideal Superposition (Orthogonal Keys)</div>
+
+        <p>Let's look at the ideal scenario where superposition works perfectly. Our values represent genres <strong>[Sci-Fi, Romance]</strong>.</p>
+
+
+
+        <p><strong>Book 1</strong> is pure Sci-Fi: \(v_1 = \begin{bmatrix} 1 \\ 0 \end{bmatrix}\). Its thematic key is a mix of Space and Aliens: \(k_1 = \begin{bmatrix} 1 \\ 0.1 \end{bmatrix}\).<br>
+
+        <strong>Book 2</strong> is pure Romance: \(v_2 = \begin{bmatrix} 0 \\ 1 \end{bmatrix}\). Its key is a mix of Castle and Drama: \(k_2 = \begin{bmatrix} -0.1 \\ 1 \end{bmatrix}\).</p>
+
+
+
+        <p>Notice that the keys are distributed (not one-hot), but they are perfectly orthogonal (\(k_1^T k_2 = -0.1 + 0.1 = 0\)). The memory state accumulates as:</p>
+
+        <div class="math-block" style="margin: 0.5em 0; padding: 0.5em; background: none; border: none;">
+
+            \[
+
+            M = v_1 k_1^T + v_2 k_2^T = \begin{bmatrix} 1 & 0.1 \\ 0 & 0 \end{bmatrix} + \begin{bmatrix} 0 & 0 \\ -0.1 & 1 \end{bmatrix} = \begin{bmatrix} 1 & 0.1 \\ -0.1 & 1 \end{bmatrix}
+
+            \]
+
+        </div>
+
+
+
+        <p>If we query with \(q = \begin{bmatrix} 1 \\ 0.1 \end{bmatrix}\) (looking for Book 1), we get:</p>
+
+        <div class="math-block" style="margin: 0.5em 0; padding: 0.5em; background: none; border: none;">
+
+            \[
+
+            M q = \begin{bmatrix} 1 & 0.1 \\ -0.1 & 1 \end{bmatrix} \begin{bmatrix} 1 \\ 0.1 \end{bmatrix} = \begin{bmatrix} 1.01 \\ 0 \end{bmatrix} = 1.01 v_1 + 0 v_2
+
+            \]
+
+        </div>
+
+        <p>We retrieve perfectly clean Sci-Fi, with absolutely zero noise from Book 2. Superposition is powerful if we can keep the keys orthogonal.</p>
+
+    </div>
+
+
+
+    <!-- NEW DEMO: ORTHOGONAL NO CROSSTALK -->
+    <div class="demo" id="demo-ortho">
+        <div class="demo-title">Visual: perfect recall with orthogonal keys</div>
+        <div class="demo-stage"><div class="d3">
+            <div class="d3-left">
+                <div class="ptitle">Original Cartesian frame → key-basis frame</div>
+                <svg class="basis-space" viewBox="0 0 330 310">
+                    <defs>
+                        <marker id="d4-ah-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4c9be8"/></marker>
+                        <marker id="d4-ah-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e5736f"/></marker>
+                        <marker id="d4-ah-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2da44e"/></marker>
+                        <clipPath id="d4-clip"><rect x="18" y="18" width="294" height="274" rx="4"/></clipPath>
+                    </defs>
+                    <g clip-path="url(#d4-clip)" stroke="#e8ebef" stroke-width="1"><line x1="25" y1="18" x2="25" y2="292"/><line x1="50" y1="18" x2="50" y2="292"/><line x1="75" y1="18" x2="75" y2="292"/><line x1="100" y1="18" x2="100" y2="292"/><line x1="125" y1="18" x2="125" y2="292"/><line x1="150" y1="18" x2="150" y2="292"/><line x1="175" y1="18" x2="175" y2="292"/><line x1="200" y1="18" x2="200" y2="292"/><line x1="225" y1="18" x2="225" y2="292"/><line x1="250" y1="18" x2="250" y2="292"/><line x1="275" y1="18" x2="275" y2="292"/><line x1="300" y1="18" x2="300" y2="292"/><line x1="325" y1="18" x2="325" y2="292"/><line x1="18" y1="25" x2="312" y2="25"/><line x1="18" y1="50" x2="312" y2="50"/><line x1="18" y1="75" x2="312" y2="75"/><line x1="18" y1="100" x2="312" y2="100"/><line x1="18" y1="125" x2="312" y2="125"/><line x1="18" y1="150" x2="312" y2="150"/><line x1="18" y1="175" x2="312" y2="175"/><line x1="18" y1="200" x2="312" y2="200"/><line x1="18" y1="225" x2="312" y2="225"/><line x1="18" y1="250" x2="312" y2="250"/><line x1="18" y1="275" x2="312" y2="275"/><line x1="18" y1="300" x2="312" y2="300"/></g>
+                    <line x1="18" y1="155" x2="312" y2="155" stroke="#b9c0c8" stroke-width="1.3"/>
+                    <line x1="165" y1="292" x2="165" y2="18" stroke="#b9c0c8" stroke-width="1.3"/>
+                    <text x="306" y="148" text-anchor="end" font-size="10.5" fill="#8a949e" font-family="sans-serif">e₁</text>
+                    <text x="171" y="29" font-size="10.5" fill="#8a949e" font-family="sans-serif">e₂</text>
+                    <g clip-path="url(#d4-clip)" stroke="#4c9be8" stroke-width="1.15" stroke-opacity=".25"><line x1="-66.4" y1="507.0" x2="-131.6" y2="-144.2"/><line x1="21.6" y1="498.2" x2="-43.6" y2="-153.0"/><line x1="109.6" y1="489.4" x2="44.4" y2="-161.8"/><line x1="197.6" y1="480.6" x2="132.4" y2="-170.6"/><line x1="285.6" y1="471.8" x2="220.4" y2="-179.4"/><line x1="373.6" y1="463.0" x2="308.4" y2="-188.2"/><line x1="461.6" y1="454.2" x2="396.4" y2="-197.0"/></g>
+                    <g clip-path="url(#d4-clip)" stroke="#e5736f" stroke-width="1.15" stroke-opacity=".25"><line x1="-134.2" y1="451.6" x2="517.0" y2="386.4"/><line x1="-143.0" y1="363.6" x2="508.2" y2="298.4"/><line x1="-151.8" y1="275.6" x2="499.4" y2="210.4"/><line x1="-160.6" y1="187.6" x2="490.6" y2="122.4"/><line x1="-169.4" y1="99.6" x2="481.8" y2="34.4"/><line x1="-178.2" y1="11.6" x2="473.0" y2="-53.6"/><line x1="-187.0" y1="-76.4" x2="464.2" y2="-141.6"/></g>
+                    <line x1="165" y1="155" x2="253" y2="146.2" stroke="#4c9be8" stroke-width="3" marker-end="url(#d4-ah-b)"/>
+                    <line x1="165" y1="155" x2="156.2" y2="67" stroke="#e5736f" stroke-width="3" marker-end="url(#d4-ah-r)"/>
+                    <text x="259" y="141" font-size="12" fill="#4c9be8" font-family="sans-serif">k₁=[1,0.1]</text>
+                    <text x="112" y="60" font-size="12" fill="#e5736f" font-family="sans-serif">k₂=[−0.1,1]</text>
+                    <line x1="165" y1="155" x2="235" y2="148" stroke="#2da44e" stroke-width="3" stroke-dasharray="6,4" marker-end="url(#d4-ah-g)"/>
+                    <text x="224" y="171" font-size="12" fill="#2da44e" font-family="sans-serif">q = k₁</text>
+                    <text x="27" y="38" font-size="11" fill="#555" font-family="sans-serif">k₁ᵀk₂ = 0 → orthogonal basis</text>
+                    <text x="27" y="55" font-size="10.5" fill="#777" font-family="sans-serif">colored lattice = span{k₁,k₂}</text>
+                </svg>
+                <div class="basis-scorebox"><b>Query similarity</b><br>qᵀk₁ = [1,0.1]·[1,0.1] = <b style="color:#2da44e">1.01</b><br>qᵀk₂ = [1,0.1]·[−0.1,1] = <b>0.00</b></div>
+                <div class="basis-explainer">Gray lines are the original Cartesian coordinates. The colored lattice is the same plane expressed using the two keys as basis directions.</div>
+            </div>
+            <div class="d3-right">
+                <div class="legend"><i class="b1"></i>Book 1: Sci-Fi 1.0 · Romance 0 <i class="b2"></i>Book 2: Sci-Fi 0 · Romance 1.0</div>
+                <div class="panel show"><div class="ptitle">① Score of each book (qᵀkᵢ)</div>
+                    <div class="brow"><span class="blab">Book 1</span><div class="btrack"><div class="bseg b1" style="width:84%;">1.01</div></div><span class="bval" style="color:#2da44e;font-weight:bold;">1.01 ★</span></div>
+                    <div class="brow"><span class="blab">Book 2</span><div class="btrack"><div class="bseg b2" style="width:0%;"></div></div><span class="bval">0</span></div>
+                </div>
+                <div class="panel show"><div class="ptitle">② What each book adds to the output (score × value)</div>
+                    <div class="brow"><span class="blab">Sci-Fi</span><div class="btrack"><div class="bseg b1" style="width:84%;">1.01</div></div><span class="bval">1.01</span></div>
+                    <div class="brow"><span class="blab">Romance</span><div class="btrack"></div><span class="bval">0</span></div>
+                </div>
+                <div class="panel show"><div class="verdict ok">Mq reads as <b>pure Sci-Fi</b> (1.01 vs 0). Book 2 contributes exactly <b>zero</b>. No crosstalk.</div></div>
+            </div>
+        </div></div>
+    </div>
+
+
+
+    <div class="example-box">
+        <div class="example-title">Example A.1: Normalising Two Keys and a Query</div>
+        <p>Since a key acts as an index, moving from one-hot encoding to superposition makes more sense if we imagine the key vector as <em>distributing its influence across the dimensions</em>. In the outer-product update \(vk^T\), the signed key coordinates prescribe how much of the value is written into each column.</p>
+
+        <p>Let us return to <strong>both keys</strong> from the orthogonal superposition example: \(k_1=[1,0.1]^T\) and \(k_2=[-0.1,1]^T\). Their orientations are different, yet both are just a little longer than one unit. RMS normalisation gives the two indexing directions a common scale.</p>
+
+        <div class="math-block">
+            \[
+            \operatorname{RMS}(x)=\sqrt{\frac{x_1^2+x_2^2}{2}},
+            \qquad \widetilde{x}=\frac{x}{\operatorname{RMS}(x)}.
+            \]
+        </div>
+        <p>For either key, \(\operatorname{RMS}(k_i)=\sqrt{0.505}\approx0.7106\). Thus:</p>
+        <div class="math-block">
+            \[
+            \widetilde{k}_1\approx\begin{bmatrix}1.407\\0.141\end{bmatrix},
+            \qquad
+            \widetilde{k}_2\approx\begin{bmatrix}-0.141\\1.407\end{bmatrix}.
+            \]
+        </div>
+        <p>Their directions and orthogonality do not change. Both endpoints move radially onto the circle \(\|x\|_2=\sqrt{2}\), because RMSNorm without learned gain or epsilon sets \(\sum_i\widetilde{x}_i^2=2\) in two dimensions.</p>
+
+        <div class="demo" id="demo-keynorm">
+            <div class="demo-title">Animation: Two indexing directions, one RMSNorm circle</div>
+            <div class="demo-stage"></div>
+            <div class="demo-caption"></div>
+            <div class="demo-controls"></div>
+        </div>
+
+        <p class="norm-key-bridge"><strong>What exactly is being distributed?</strong> A memory update uses the <em>signed coordinates</em> of the key, including the negative first component of \(k_2\). When we speak of its geometric “energy,” we mean the <em>squared components</em> \(k_{ij}^2/\|k_i\|_2^2\). In this example, \(k_1\) has about 99% of its squared-coordinate energy along the first axis, while \(k_2\) has about 99% along the second. RMSNorm standardises their lengths; it does not turn their coordinates into probabilities.</p>
+    </div>
+    <p class="norm-key-bridge"><strong>Continuing with normalised keys.</strong> In the next animation, we rebuild the same memory using \(\widetilde{k}_1\) and \(\widetilde{k}_2\), and query it using \(\widetilde{q}=\widetilde{k}_1\). The directions and orthogonality are unchanged, but because RMSNorm gives each 2D vector squared length \(2\), the target retrieval coefficient becomes \(2\) rather than \(1.01\). This is a <em>change of scale, not a change of which book wins</em>.</p>
+
+    <div class="math-block">
+    \[
+    \widetilde M=\sum_{i=1}^{2}v_i\widetilde{k}_i^T
+    =\sqrt{\frac{2}{1.01}}\begin{bmatrix}1&0.1\\-0.1&1\end{bmatrix},
+    \qquad \widetilde M\widetilde q = 2v_1+0v_2.
+    \]
+    </div>
+
+    <!-- DEMO 2: SUPERPOSITION ANIMATION -->
+
+    <div class="demo" id="demo2">
+
+        <div class="demo-title">Animation: superposition using RMS-normalised keys and query</div>
+
+        <div class="demo-stage"></div>
+
+        <div class="demo-caption"></div>
+
+        <div class="demo-controls"></div>
+
+    </div>
+
+
+
+    <p>This gives us a beautiful associativity in the memory update.</p>
+
+
+
+    <p>If we retrieve from our memory state \(M\) using query \(q\), we get \(M q = \sum v_i (k_i^T q) = \sum v_i \cdot \text{score}_i\). Ideally, we want our scoring mechanism to behave as a selector: the desired value should have a weight of \(1\), and all undesired values should have a weight of \(0\) (a one-hot vector).</p>
+
+
+
+
+    <h2>Normalising Retrieval Scores into Relative Weights</h2>
+    <p>There are now <strong>two distinct forms of normalisation</strong> in our story. RMSNorm rescales a <em>key or query vector</em> so that its length is controlled. What we need next is different: once a query produces scores against many memories, how do we turn those scores into a <em>relative share of the output</em>?</p>
+    <p>From the outer-product memory, we have \(Mq=\sum_i s_i v_i\), where \(s_i=q^T k_i\). This is already a weighted sum, but the scores do not automatically represent percentages. Suppose for a moment that every score is nonnegative and their total \(Z=\sum_i s_i\) is positive. Then we can divide each score by the total:</p>
+    <div class="math-block">
+      \[s_i=q^Tk_i,\qquad Z=\sum_j s_j,\qquad w_i=\frac{s_i}{Z},\qquad \sum_i w_i=1.\]
+      \[\bar y=\sum_i w_i v_i=\frac{Mq}{Z}.\]
+    </div>
+    <p>Now each \(w_i\) is a fraction of the total score: <strong>multiply by 100 to read it as a percentage</strong>. This does not change which memory has the larger score, and it does not remove unwanted contributions. It changes the overall scale so that we can interpret the result as an average of the values.</p>
+
+    <div class="demo" id="demo-score-norm">
+      <div class="demo-title">Animation: raw retrieval scores → fractions → a weighted average</div>
+      <div class="demo-stage">
+        <div class="score-w-layout">
+          <div class="score-w-panel">
+            <div class="ptitle" id="score-w-heading">Raw retrieval scores</div>
+            <div id="score-w-bars"></div>
+            <div class="score-w-total" id="score-w-total"></div>
+          </div>
+          <div class="score-w-panel">
+            <div class="ptitle">The output is a combination of stored values</div>
+            <div class="score-w-equation" id="score-w-equation"></div>
+            <div class="score-w-vector" id="score-w-vector"></div>
+            <div class="score-w-insight" id="score-w-insight"></div>
+          </div>
+        </div>
+      </div>
+      <div class="demo-caption"></div>
+      <div class="demo-controls"></div>
+    </div>
+    <p class="norm-takeaway"><strong>The limitation:</strong> the percentage interpretation works in this simple form only for <em>nonnegative scores with a positive total</em>. Dot products can be negative, and dividing by a sum can then produce negative weights or even be undefined. More importantly, it does <strong>nothing to separate nearly equal scores</strong>. We will encounter that failure next, then look for a kernel that can address it.</p>
+
+    <h2>When Keys Overlap: The Limits of Score Normalisation</h2>
+
+
+
+    <p>Normalising the total score makes the sum easier to interpret, but it cannot tell whether that score came from the memory we wanted or from an overlapping neighbour. For the dot-product kernel \(\kappa(q,k)=q^Tk\), the actual retrieval remains a weighted combination of <em>all</em> stored values. What happens when our key directions are not orthogonal?</p>
+
+
+
+    <p>Even if the correct memory has the highest score, the other scores may remain large. Their value contributions interfere with the desired result. This is visible in the following counterexample and its affine-noise interpretation.</p>
+
+
+
+    <div class="example-box">
+
+        <div class="example-title">Example B: The Reality (Crosstalk &amp; Noise)</div>
+        <p><em>For this next counterexample, we return temporarily to raw coordinates so that the overlap parameter α can be varied directly. The crosstalk phenomenon remains with normalised directions; normalising alone cannot remove overlap.</em></p>
+
+        <p>In reality, thematic fingerprints overlap heavily. We cannot always keep the keys orthogonal. Let's use overlapping keys:</p>
+        <div class="alpha-note"><strong>What is α?</strong> We use α as a knob for <em>cross-coordinate overlap</em>: \(k_1=[1,\alpha]^T\), \(k_2=[\alpha,1]^T\). At \(\alpha=0\) the keys are orthogonal. As α grows, each key borrows more of the other coordinate and the two basis directions lean together. At \(\alpha=1\) they are identical. α is <em>not</em> the cosine similarity: here \(\cos\theta=\frac{2\alpha}{1+\alpha^2}\). Example B uses \(\alpha=0.5\), so \(\cos\theta=0.8\).</div>
+
+
+
+        <p><strong>Book 1</strong> (Mostly Sci-Fi): \(v_1 = \begin{bmatrix} 0.8 \\ 0.2 \end{bmatrix}\). Key (Space + Aliens): \(k_1 = \begin{bmatrix} 1 \\ 0.5 \end{bmatrix}\).<br>
+
+        <strong>Book 2</strong> (Mostly Romance): \(v_2 = \begin{bmatrix} 0.1 \\ 0.9 \end{bmatrix}\). Key (Space + Romance): \(k_2 = \begin{bmatrix} 0.5 \\ 1 \end{bmatrix}\).</p>
+
+
+
+        <p>The memory state \(M\) becomes a messy superposition of both.</p>
+
+        <p>Any query then matches with the key via inner product to give a score that decides how desired a particular value is. Let's query with \(q = \begin{bmatrix} 1 \\ 0.5 \end{bmatrix}\) (looking for Book 1):</p>
+
+        <p>Score for Book 1 (\(k_1\)): \(q^T k_1 = (1 \times 1) + (0.5 \times 0.5) = 1.25\)</p>
+
+        <p>Score for Book 2 (\(k_2\)): \(q^T k_2 = (1 \times 0.5) + (0.5 \times 1) = 1.0\)</p>
+
+        <p>Book 1 does win, <em>1.25 vs 1.0</em>. Dividing by their sum produces relative weights of <strong>55.6% and 44.4%</strong>. But Book 2 still gets almost as much influence. Indeed, \(Mq=1.25v_1+1.0v_2=[1.10,1.15]^T\) favours Romance. Scaling by \(1/2.25\) produces \([0.489,0.511]^T\): the output is now an average, but it still favours Romance. The noise has not disappeared.</p>
+
+    </div>
+
+
+
+    <!-- DEMO 3: CROSSTALK -->
+
+    <div class="demo" id="demo3">
+
+        <div class="demo-title">Animation: crosstalk &mdash; the highest score still loses the vote</div>
+
+        <div class="demo-stage"></div>
+
+        <div class="demo-caption"></div>
+
+        <div class="demo-controls"></div>
+
+    </div>
+
+
+
+    <p>That is the core limitation of the plain dot product as a kernel, and it comes in three flavours:</p>
+
+    <ul>
+
+        <li><strong>It does not sharpen.</strong> Similar keys get similar scores (1.25 vs 1.0), so the winner does not take all. We wanted a selector, but we got a gentle weighting.</li>
+
+        <li><strong>Losers still contribute, and they add up.</strong> Every undesired item leaves a small non-zero weight. Individually harmless, but summed over many items (or one heavily overlapping item) they can outweigh the desired value.</li>
+
+        <li><strong>Simple score normalisation does not sharpen.</strong> Dividing each positive score by their sum changes the total scale, but not their relative ratios. A weaker match can still contribute almost as much as the strongest match.</li>
+
+    </ul>
+
+    <p>Even after turning these scores into fractions, the <em>relative interference</em> remains. We therefore need something more than a shared denominator: a scoring transformation that distinguishes close matches before assigning their final weights.</p>
+
+
+
+    <!-- UPDATED AFFINE GRAPH -->
+
+    <div class="graph-container">
+
+        <div class="example-title">The Affine Noise Problem</div>
+
+        <p style="font-size: 0.9em; text-align: left; margin-bottom: 1.5em;">
+
+            If the desired signal is \(x\), and our desired weight is \(m\), the ideal output is \(y = mx\). However, the sum of undesired scores introduces a constant bias \(c\). Thus, the actual output is an affine equation: <strong>\(y = mx + c\)</strong>.
+
+        </p>
+
+
+
+        <!-- Detailed SVG Graph based on Example B -->
+
+        <svg width="100%" height="350" viewBox="0 0 600 350" style="max-width: 550px;">
+
+            <defs>
+
+                <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="#666" />
+
+                </marker>
+
+            </defs>
+
+
+
+            <!-- Grid lines -->
+
+            <line x1="60" y1="300" x2="550" y2="300" stroke="#ccc" stroke-width="2" marker-end="url(#arrow)" />
+
+            <line x1="60" y1="300" x2="60" y2="50" stroke="#ccc" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+            <!-- Axis Labels -->
+
+            <text x="550" y="320" font-family="sans-serif" font-size="12" fill="#666" text-anchor="end">Retrieval Score for Book 1 (x)</text>
+
+            <text x="40" y="50" font-family="sans-serif" font-size="12" fill="#666" transform="rotate(-90 40,50)">Retrieved Sci-Fi Output (y)</text>
+
+
+
+            <!-- Ideal Line (y = 0.8x) -->
+
+            <line x1="60" y1="300" x2="450" y2="35" stroke="#0366d6" stroke-width="2" stroke-dasharray="5,5" />
+
+            <text x="460" y="40" font-family="sans-serif" font-size="12" fill="#0366d6">Ideal: y = 0.8x</text>
+
+
+
+            <!-- Actual Line (y = 0.8x + 0.1) -->
+
+            <line x1="60" y1="265" x2="520" y2="32" stroke="#d73a49" stroke-width="2" />
+
+            <text x="460" y="20" font-family="sans-serif" font-size="12" fill="#d73a49">Actual: y = 0.8x + 0.1</text>
+
+
+
+            <!-- Data Point for Book 1 Query (x=1.25) -->
+
+            <line x1="280" y1="300" x2="280" y2="100" stroke="#ccc" stroke-width="1" stroke-dasharray="2,2" />
+
+            <text x="280" y="320" font-family="sans-serif" font-size="12" fill="#666" text-anchor="middle">x = 1.25</text>
+
+
+
+            <!-- Ideal Point on Line (1.25, 1.0) -->
+
+            <circle cx="280" cy="122" r="5" fill="#0366d6" />
+
+            <text x="290" y="115" font-family="sans-serif" font-size="11" fill="#0366d6">Ideal Output (1.0)</text>
+
+
+
+            <!-- Actual Point on Line (1.25, 1.1) -->
+
+            <circle cx="280" cy="100" r="5" fill="#d73a49" />
+
+            <text x="290" y="90" font-family="sans-serif" font-size="11" fill="#d73a49">Actual Output (1.1)</text>
+
+
+
+            <!-- Bias Indicator (The difference is 0.1) -->
+
+            <line x1="280" y1="122" x2="280" y2="100" stroke="#d73a49" stroke-width="3" />
+
+            <text x="240" y="140" font-family="sans-serif" font-size="11" fill="#d73a49" text-anchor="end">Noise Bias (c)</text>
+
+            <text x="240" y="155" font-family="sans-serif" font-size="11" fill="#d73a49" text-anchor="end">from Book 2</text>
+
+
+
+            <!-- Origin Label -->
+
+            <text x="50" y="315" font-family="sans-serif" font-size="12" fill="#666">0</text>
+
+        </svg>
+
+    </div>
+
+
+
+
+
+    <h2>The Need to Differentiate Nearby Scores</h2>
+
+    <!-- EDITABLE EXPLANATION START: revise these paragraphs in your own voice. -->
+    <div class="example-box" id="editable-softmax-transition">
+      <div class="example-title">Draft explanation</div>
+      <p>We have made retrieval scores interpretable as relative shares when they are nonnegative. But Example B reveals the next limitation: the correct memory can receive only a slightly larger share than an irrelevant neighbour. Dividing all scores by the same total cannot change their ratios or resolve that ambiguity.</p>
+      <p>For example, imagine three books receiving similarity scores <strong>1.00, 0.97, and 0.94</strong>. The first is the best match, yet dividing by their sum gives approximately <strong>34.4%, 33.3%, and 32.3%</strong>. The ranking is correct, but the retrieval is still blurry: almost everyone gets the same vote.</p>
+      <p>What we need is not another change of vector length, nor simply another common denominator. We need a new <strong>scoring kernel or transformation</strong> that can increase the relative contrast between competing memories, then produce nonnegative weights that sum to one.</p>
+      <p>That motivates a new scoring rule: exponentiate the scores, and divide by their total. The exponential makes a score gap count multiplicatively; the denominator turns the results into a distribution. We arrive at <strong>softmax</strong> not because it is a magical lookup function, but because we want a tunable, smooth competition among memories.</p>
+      <p><em>Bridge to the next section:</em> a smooth competition is not yet a perfect one-hot lookup. We can make it sharper, but the choice of sharpness matters: a very sharp distribution can be decisive and brittle, while a soft one can preserve useful ambiguity.</p>
+    </div>
+    <!-- EDITABLE EXPLANATION END -->
+
+    <div class="math-block">
+      \[
+      s_i=\kappa(q,k_i),\qquad
+      w_i(\tau)=\frac{e^{s_i/\tau}}{\sum_j e^{s_j/\tau}},\quad \tau>0.
+      \]
+      <span style="font-size:.9em">Here \(\tau\) is the temperature. Smaller \(\tau\) produces sharper competition; larger \(\tau\) keeps the weights more even.</span>
+    </div>
+
+    <div class="demo" id="demo-softmax-preview">
+      <div class="demo-title">Interactive preview: why nearby scores need differentiation</div>
+      <p style="font-size:.93em;color:#4b5563">Three closely spaced similarity scores: <strong>1.00 · 0.97 · 0.94</strong>. The left bars show the original scores; the right show softmax weights. Drag the temperature to see how a small score gap becomes a larger or smaller difference in influence.</p>
+      <div class="norm-compare">
+        <div class="norm-column"><div class="ptitle">Original similarity scores (not percentages)</div><div id="cosine-bar-list"></div></div>
+        <div class="norm-column"><div class="ptitle">Softmax attention weights (sum = 100%)</div><div id="softmax-bar-list"></div></div>
+      </div>
+      <div class="norm-temp-control">
+        <label for="softmax-temperature"><strong>Temperature τ:</strong> <output id="softmax-temp-value">0.10</output></label>
+        <input id="softmax-temperature" type="range" min="0.02" max="1" step="0.01" value="0.10" style="width:100%" />
+        <div class="norm-temp-hints"><span>Lower → sharper</span><span>Higher → more even</span></div>
+      </div>
+      <div class="norm-live-verdict" id="softmax-summary" aria-live="polite"></div>
+      <p class="basis-explainer">Here we apply softmax to illustrative similarity scores. Unlike dividing raw scores by their sum, the exponential converts arbitrary real scores into positive quantities before normalising. Standard transformer attention uses scaled query–key dot products as its softmax inputs; our earlier RMSNorm illustration was a separate lesson about vector scale.</p>
+    </div>
+
+
+    <script>
+
+
+    /* Independent one-hot slots: illustrate the width cost before superposition. */
+    (function () {
+      const root=document.getElementById('library-growth');
+      if(!root)return;
+      const canvas=root.querySelector('#library-growth-canvas'),ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      const slider=root.querySelector('#library-growth-slider');
+      const button=root.querySelector('#library-growth-play');
+      const counts=[3,12,128,1024,8192];
+      const names=['Dune','Emma','Gone Girl'];
+      const rowNames=['Sci-Fi','Romance','Mystery'];
+      const profiles=[[.9,.1,0],[.1,.8,.1],[0,.2,.8]];
+      const messages=[
+        'Three books, three columns. Each book has an independent one-hot key, so retrieving it is straightforward.',
+        'Twelve books means twelve independent columns. The values still have only three features, but the index has already expanded fourfold.',
+        'At 128 books, the matrix extends well beyond the viewport. Most of the dedicated slots are now off-screen.',
+        'At 1,024 books, the entire index would span 1,024 columns. Our little three-row matrix is turning into a very long strip.',
+        'At 8,192 books, we need 8,192 independent one-hot coordinates for perfect slot-by-slot indexing. Nothing clever has happened: we simply keep buying columns.'
+      ];
+      const f=new Intl.NumberFormat('en-US');
+      let timer=null,step=0;
+      function setText(id,s){root.querySelector('#'+id).textContent=s;}
+      function draw(i){
+        const n=counts[i],W=780,H=220;
+        ctx.clearRect(0,0,W,H);
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+        ctx.font='600 12px system-ui, sans-serif';
+        const left=94,top=50,ch=40,gap=4,cw=35;
+        rowNames.forEach((name,r)=>{ctx.fillStyle='#5d6a7b';ctx.textAlign='right';ctx.fillText(name,left-12,top+r*(ch+gap)+25)});
+        ctx.textAlign='center';
+        const shown=n<=12?n:15;
+        const colX=j=>left+j*(cw+gap);
+        function drawCol(j,x,label){
+          ctx.fillStyle='#697789';ctx.font='10px system-ui, sans-serif';ctx.fillText(label,x+cw/2,top-13);
+          for(let r=0;r<3;r++){
+            const val=j<3?profiles[j][r]:0;
+            ctx.fillStyle=val>0?`rgba(58,122,205,${.1+.56*val})`:'#f4f6f9';
+            ctx.fillRect(x,top+r*(ch+gap),cw,ch);
+            ctx.strokeStyle='#e5eaf0';ctx.strokeRect(x+.5,top+r*(ch+gap)+.5,cw-1,ch-1);
+            if(j<3){ctx.fillStyle=val>.45?'#fff':'#536070';ctx.font='10px Consolas,monospace';ctx.fillText(val.toFixed(1),x+cw/2,top+r*(ch+gap)+25);}
+            else {ctx.fillStyle='#aab4c2';ctx.fillRect(x+7,top+r*(ch+gap)+ch/2-1,cw-14,2);}
+          }
+        }
+        if(n<=12){
+          for(let j=0;j<n;j++)drawCol(j,colX(j),names[j]&&n===3?String(j+1):String(j+1));
+          if(n===3){ctx.font='11px system-ui, sans-serif';names.forEach((name,j)=>{ctx.fillStyle='#53709a';ctx.fillText(name,colX(j)+cw/2,top+3*(ch+gap)+14);});}
+        } else {
+          for(let j=0;j<shown;j++)drawCol(j,colX(j),String(j+1));
+          const mid=left+shown*(cw+gap)+8;
+          ctx.fillStyle='#c1c9d5';ctx.font='bold 24px system-ui, sans-serif';ctx.fillText('⋯',mid+13,top+75);
+          const remainder=n-shown;
+          ctx.font='600 12px system-ui, sans-serif';ctx.fillStyle='#7c8695';ctx.fillText('+'+f.format(remainder)+' more',mid+27,top+113);
+          // stacking cards behind the viewport to suggest the off-screen tail
+          ctx.save();ctx.globalAlpha=.6;
+          for(let k=0;k<5;k++){ctx.strokeStyle='#d3dce9';ctx.fillStyle='#eef3fa';ctx.fillRect(710+k*6,62-k*4,31,125);ctx.strokeRect(710+k*6,62-k*4,31,125);}
+          ctx.restore();
+        }
+        ctx.textAlign='left';
+        ctx.fillStyle='#64748b';ctx.font='11px system-ui, sans-serif';
+        ctx.fillText('M — value components × one-hot memory slots',20,25);
+        ctx.fillStyle='#e6ebf1';ctx.fillRect(18,206,745,1);
+        ctx.fillStyle='#6c7a8a';ctx.font='11px system-ui, sans-serif';
+        ctx.fillText('Each new independent book requires a new column →',20,217);
+        setText('library-count',f.format(n));
+        setText('library-shape','3 × '+f.format(n));
+        setText('library-entries',f.format(3*n));
+        setText('library-window',n<=12?`${n} of ${n} columns shown`:`First ${shown} shown · ${f.format(n-shown)} offscreen`);
+        setText('library-growth-message',messages[i]);
+        setText('library-growth-math',`M ∈ ℝ^(3 × ${f.format(n)}) · key dimension = ${f.format(n)} · at 39 px/column the full matrix would span ${f.format(39*n)} px (illustrative on-screen width).`);
+      }
+      function go(next){step=Math.max(0,Math.min(counts.length-1,next));slider.value=String(step);draw(step);}
+      function stop(){if(timer!==null){clearInterval(timer);timer=null;}button.textContent='▶ Grow the library';}
+      slider.addEventListener('input',()=>{stop();go(+slider.value);});
+      button.addEventListener('click',()=>{
+        if(timer!==null){stop();return;}
+        if(step===counts.length-1)go(0);
+        button.textContent='⏸ Pause';
+        timer=setInterval(()=>{if(step<counts.length-1)go(step+1);else stop();},1600);
+      });
+      go(0);
+    })();
+
+    /* Self-contained, drag-to-orbit 3D semantic vector plot (no external JS dependency). */
+    (() => {
+      const canvas = document.getElementById('semantic-3d');
+      if (!canvas) return;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      const entries = [
+        {name:'A · Space opera', v:[.8,.1,.6], color:'#159a87'},
+        {name:'B · Romantic thriller',v:[.25,.75,.7],color:'#d96c8b'},
+        {name:'C · Sci-fi romance',v:[.50,.45,.20],color:'#ba842c'}
+      ];
+      const axes = [{v:[1.25,0,0],name:'b₁ · Space',color:'#3274c8'},
+                    {v:[0,1.25,0],name:'b₂ · Romance',color:'#e48b48'},
+                    {v:[0,0,1.25],name:'b₃ · Mystery',color:'#8b5cc4'}];
+      let yaw=-.75, elev=.46, zoom=1, selected=0, mode='all';
+      let width=760,height=580,dpr=1;
+      const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+      const center=[.48,.43,.43];
+      const O=[0,0,0];
+      function project(v){
+        const D=[v[0]-center[0],v[1]-center[1],v[2]-center[2]];
+        const camera=[Math.cos(elev)*Math.cos(yaw),Math.cos(elev)*Math.sin(yaw),Math.sin(elev)];
+        const right=[-Math.sin(yaw),Math.cos(yaw),0];
+        const up=[-Math.sin(elev)*Math.cos(yaw),-Math.sin(elev)*Math.sin(yaw),Math.cos(elev)];
+        const depth=4.5-dot(D,camera);
+        const scale=Math.min(width*.68,height*.87)*zoom*1.3/depth;
+        return {x:width*.5+dot(D,right)*scale,y:height*.52-dot(D,up)*scale,depth:depth};
+      }
+      function line(a,b,color,weight=1,dash=[],alpha=1){
+        const A=project(a),B=project(b);
+        context.save();context.globalAlpha=alpha;context.strokeStyle=color;context.lineWidth=weight;context.setLineDash(dash);
+        context.beginPath();context.moveTo(A.x,A.y);context.lineTo(B.x,B.y);context.stroke();context.restore();
+      }
+      function arrow(a,b,color,weight=3,alpha=1){
+        const A=project(a),B=project(b),theta=Math.atan2(B.y-A.y,B.x-A.x);
+        const size=weight>3?11:9;
+        line(a,b,color,weight,[],alpha);
+        context.save();context.globalAlpha=alpha;context.fillStyle=color;
+        context.beginPath();context.moveTo(B.x,B.y);
+        context.lineTo(B.x-size*Math.cos(theta-.42),B.y-size*Math.sin(theta-.42));
+        context.lineTo(B.x-size*Math.cos(theta+.42),B.y-size*Math.sin(theta+.42));
+        context.closePath();context.fill();context.restore();
+      }
+      function label(p,text,color,dx=10,dy=0,bg=true){
+        const P=project(p);const x=P.x+dx,y=P.y+dy;
+        context.save();context.font='600 13px system-ui, -apple-system, sans-serif';
+        const w=context.measureText(text).width;
+        if(bg){context.fillStyle='rgba(255,255,255,.91)';context.beginPath();context.roundRect(x-5,y-15,w+10,23,5);context.fill();}
+        context.fillStyle=color;context.fillText(text,x,y);context.restore();
+      }
+      function shade(poly,fill,stroke){
+        context.save();context.beginPath();poly.forEach((p,i)=>{const q=project(p);if(i===0)context.moveTo(q.x,q.y);else context.lineTo(q.x,q.y);});
+        context.closePath();context.fillStyle=fill;context.fill();context.strokeStyle=stroke;context.lineWidth=1;context.stroke();context.restore();
+      }
+      function drawGrid(){
+        // Three orthogonal translucent coordinate planes, real 3D geometry.
+        const planes=[
+          {poly:[[0,0,0],[1.3,0,0],[1.3,1.3,0],[0,1.3,0]],fill:'rgba(50,116,200,.035)'},
+          {poly:[[0,0,0],[1.3,0,0],[1.3,0,1.3],[0,0,1.3]],fill:'rgba(139,92,196,.027)'},
+          {poly:[[0,0,0],[0,1.3,0],[0,1.3,1.3],[0,0,1.3]],fill:'rgba(228,139,72,.025)'}
+        ];
+        // Painter ordering by depth of plane center.
+        planes.sort((a,b)=>{const avg=p=>p.poly.reduce((v,q)=>v+project(q).depth,0)/4;return avg(b)-avg(a);});
+        planes.forEach(p=>shade(p.poly,p.fill,'rgba(165,178,194,.23)'));
+        for(let i=0;i<=5;i++){
+          const t=i*.25;
+          for(const [a,b] of [
+            [[t,0,0],[t,1.25,0]],[[0,t,0],[1.25,t,0]],
+            [[t,0,0],[t,0,1.25]],[[0,0,t],[1.25,0,t]],
+            [[0,t,0],[0,t,1.25]],[[0,0,t],[0,1.25,t]]])
+            line(a,b,'#cdd6e2',.85,[],.55);
+        }
+        for(const axis of axes) arrow(O,axis.v,axis.color,3.4,.92);
+        axes.forEach(a=>label(a.v,a.name,a.color,9,-5));
+      }
+      function draw(){
+        context.clearRect(0,0,width,height);
+        drawGrid();
+        if(mode==='basis') return;
+        const ordered=entries.map((v,i)=>({...v,index:i,depth:project(v.v).depth})).sort((a,b)=>b.depth-a.depth);
+        for(const item of ordered){
+          const active=item.index===selected;
+          arrow(O,item.v,item.color,active?4.8:2.6,active?1:.65);
+          const pt=project(item.v);
+          context.beginPath();context.arc(pt.x,pt.y,active?6.6:4.5,0,Math.PI*2);
+          context.fillStyle=item.color;context.fill();
+          context.strokeStyle='white';context.lineWidth=2;context.stroke();
+          label(item.v,item.name,item.color,12,item.index===1?-14:item.index===2?19:-4);
+        }
+        if(mode==='components'){
+          const v=entries[selected].v;
+          const p1=[v[0],0,0],p2=[v[0],v[1],0],p3=[v[0],v[1],v[2]];
+          line(O,p1,'#3274c8',3,[5,5],.95);
+          line(p1,p2,'#e48b48',3,[5,5],.95);
+          line(p2,p3,'#8b5cc4',3,[5,5],.95);
+          line(p3,[v[0],0,0],'#9da8b8',1,[3,4],.5);
+          line(p3,[0,v[1],0],'#9da8b8',1,[3,4],.5);
+          line(p3,[0,0,v[2]],'#9da8b8',1,[3,4],.5);
+          for(const p of [p1,p2]){const P=project(p);context.beginPath();context.arc(P.x,P.y,3.5,0,Math.PI*2);context.fillStyle='#6b7788';context.fill();}
+        }
+      }
+      function resize(){
+        const rect=canvas.getBoundingClientRect();
+        width=rect.width||760;height=rect.height||580;
+        dpr=Math.min(window.devicePixelRatio||1,2);
+        canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+        context.setTransform(dpr,0,0,dpr,0,0);
+        draw();
+      }
+      function updateSelection(i){
+        selected=i;
+        const t=entries[i];
+        document.getElementById('embedding-description').innerHTML='<strong>'+t.name+'</strong><br>x = '+t.v[0].toFixed(2)+' b₁ + '+t.v[1].toFixed(2)+' b₂ + '+t.v[2].toFixed(2)+' b₃<br>Coordinates: ['+t.v.map(x=>x.toFixed(2)).join(', ')+']';
+        document.querySelectorAll('#embedding-tokens button').forEach((el,j)=>el.classList.toggle('active',i===j));
+        draw();
+      }
+      document.querySelectorAll('#embedding-tokens button').forEach(el=>el.addEventListener('click',()=>updateSelection(Number(el.dataset.token))));
+      document.querySelectorAll('#embedding-controls button').forEach(el=>el.addEventListener('click',()=>{
+        mode=el.dataset.mode;
+        document.querySelectorAll('#embedding-controls button').forEach(b=>b.classList.toggle('active',b===el));
+        draw();
+      }));
+      document.getElementById('embedding-reset').addEventListener('click',()=>{yaw=-.75;elev=.46;zoom=1;draw();});
+      let dragging=false,lastX=0,lastY=0;
+      canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);});
+      canvas.addEventListener('pointermove',e=>{if(!dragging)return;yaw+=(e.clientX-lastX)*.006;elev=Math.max(-1.35,Math.min(1.35,elev+(e.clientY-lastY)*.006));lastX=e.clientX;lastY=e.clientY;draw();});
+      canvas.addEventListener('pointerup',()=>dragging=false);
+      canvas.addEventListener('pointercancel',()=>dragging=false);
+      canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.65,Math.min(1.8,zoom*Math.exp(-e.deltaY*.001)));draw();},{passive:false});
+      if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas); else window.addEventListener('resize',resize);
+      resize();
+    })();
+
+
+    /* =========================================================
+
+       Shared helpers
+
+       ========================================================= */
+
+    const SUB = '₀₁₂₃₄₅₆₇₈₉';
+
+    const sub = n => SUB[n];
+
+    const f = x => String(Math.round(x * 100) / 100 + 0).replace('-', '−');
+
+
+
+    function mkGrid(stage, template) {
+
+        const g = document.createElement('div');
+
+        g.className = 'mgrid';
+
+        g.style.gridTemplateColumns = template;
+
+        stage.appendChild(g);
+
+        const m = {};
+
+        return {
+
+            get(r, c) {
+
+                const k = r + ',' + c;
+
+                if (!m[k]) {
+
+                    const d = document.createElement('div');
+
+                    d.className = 'cell blank';
+
+                    d.style.gridRow = r + 1;
+
+                    d.style.gridColumn = c + 1;
+
+                    g.appendChild(d);
+
+                    m[k] = d;
+
+                }
+
+                return m[k];
+
+            }
+
+        };
+
+    }
+
+    function setC(el, html, cls, p) {
+
+        el.innerHTML = html;
+
+        el.className = 'cell ' + cls;
+
+        if (p === undefined) el.style.removeProperty('--p');
+
+        else el.style.setProperty('--p', p);
+
+    }
+
+    function pop(el, delay) {
+
+        el.classList.remove('pop');
+
+        void el.offsetWidth;
+
+        el.style.animationDelay = (delay || 0) + 'ms';
+
+        el.classList.add('pop');
+
+    }
+
+
+
+    function Stepper(root, captions, render) {
+
+        const n = captions.length;
+
+        const cap = root.querySelector('.demo-caption');
+
+        const ctr = root.querySelector('.demo-controls');
+
+        ctr.innerHTML = '<button data-a="prev">◀ Back</button><div class="dots"></div>' +
+
+                        '<button data-a="next">Next ▶</button><button data-a="play" class="primary">▶ Play</button>';
+
+        const dots = ctr.querySelector('.dots');
+
+        const bPrev = ctr.querySelector('[data-a=prev]');
+
+        const bNext = ctr.querySelector('[data-a=next]');
+
+        const bPlay = ctr.querySelector('[data-a=play]');
+
+        let i = 0, timer = null;
+
+        for (let k = 0; k < n; k++) {
+
+            const d = document.createElement('span');
+
+            d.onclick = () => { stop(); go(k); };
+
+            dots.appendChild(d);
+
+        }
+
+        function go(k) {
+
+            i = Math.max(0, Math.min(n - 1, k));
+
+            render(i);
+
+            cap.innerHTML = captions[i];
+
+            [...dots.children].forEach((d, j) => d.classList.toggle('on', j === i));
+
+            bPrev.disabled = i === 0;
+
+            bNext.disabled = i === n - 1;
+
+        }
+
+        function stop() { if (timer) clearInterval(timer); timer = null; bPlay.textContent = '▶ Play'; }
+
+        function play() {
+
+            if (timer) { stop(); return; }
+
+            if (i === n - 1) go(0);
+
+            bPlay.textContent = '⏸ Pause';
+
+            timer = setInterval(() => { if (i < n - 1) go(i + 1); else stop(); }, 3400);
+
+        }
+
+        bPrev.onclick = () => { stop(); go(i - 1); };
+
+        bNext.onclick = () => { stop(); go(i + 1); };
+
+        bPlay.onclick = play;
+
+        go(0);
+
+    }
+
+
+
+    /* =========================================================
+
+       DEMO 1: One-hot keys (the library)
+
+       ========================================================= */
+
+    (function () {
+
+        const root = document.getElementById('demo1');
+
+        const G = mkGrid(root.querySelector('.demo-stage'), '84px 54px 26px 74px 74px 74px 22px 54px');
+
+        const names = ['Dune', 'Emma', 'Gone Girl'];
+
+        const genres = ['Sci-Fi', 'Romance', 'Mystery'];
+
+        const vals = [[.9, .1, 0], [.1, .8, .1], [0, .2, .8]];   // genre profile of each book
+
+
+
+        const captions = [
+
+            '<b>Empty memory.</b> Three slots (columns), each named after the book it will hold. The rows are genres, so every slot can store one genre profile.',
+
+            '<b>Write 1: Dune.</b> Its key is one-hot, a single 1 in position 1. The whole value is dropped into slot 1, and the 0s in the key mean every other slot receives ×0.',
+
+            '<b>Write 2: Emma.</b> Key [0, 1, 0]. Same story: the value lands entirely in slot 2 and Dune is left untouched.',
+
+            '<b>Write 3: Gone Girl.</b> Key [0, 0, 1]. Three books, three slots: zero interference, but also no room for a fourth book without adding a column.',
+
+            '<b>Query.</b> We want Emma, so q = [0, 1, 0]. Each slot is scored with qᵀkⱼ, giving 0, 1, 0. Only slot 2 gets a vote.',
+
+            '<b>Retrieve.</b> Weight the columns by their scores and add: 0·Dune + 1·Emma + 0·Gone Girl. We get exactly Emma\'s genre profile. Perfect recall, but it cost one slot per book.'
+
+        ];
+
+
+
+        function render(s) {
+
+            const w = (s >= 1 && s <= 3) ? s - 1 : -1;
+
+            const written = Math.min(s, 3);
+
+            const qry = s >= 4, res = s >= 5;
+
+
+
+            genres.forEach((gn, g) => setC(G.get(2 + g, 0), gn, 'lbl'));
+
+
+
+            for (let j = 0; j < 3; j++) {
+
+                const act = (w === j) || (qry && j === 1);
+
+                setC(G.get(0, 3 + j), '<b>' + names[j] + '</b><small>slot ' + (j + 1) + '</small>', 'hdr' + (act ? ' hl-col' : ''));
+
+            }
+
+
+
+            // incoming value
+
+            setC(G.get(0, 1), w >= 0 ? '<b>value v' + sub(w + 1) + '</b><small>' + names[w] + '</small>' : '', 'hdr');
+
+            for (let g = 0; g < 3; g++) {
+
+                const el = G.get(2 + g, 1);
+
+                if (w >= 0) { setC(el, f(vals[w][g]), 'val'); pop(el, g * 120); }
+
+                else setC(el, '', 'blank');
+
+            }
+
+            setC(G.get(3, 2), w >= 0 ? '→' : '', 'sym');
+
+
+
+            // key / query row
+
+            setC(G.get(1, 0), w >= 0 ? 'key k' + sub(w + 1) : (qry ? 'query q' : ''), 'lbl');
+
+            for (let j = 0; j < 3; j++) {
+
+                const el = G.get(1, 3 + j);
+
+                if (w >= 0) { const x = j === w ? 1 : 0; setC(el, x, 'key bar ' + (x ? 'on' : 'off'), x); }
+
+                else if (qry) { const x = j === 1 ? 1 : 0; setC(el, x, 'qry bar ' + (x ? 'on' : 'off'), x); }
+
+                else setC(el, '', 'blank');
+
+            }
+
+
+
+            // memory
+
+            for (let j = 0; j < 3; j++) for (let g = 0; g < 3; g++) {
+
+                const el = G.get(2 + g, 3 + j);
+
+                if (j < written) {
+
+                    let cls = 'mem';
+
+                    if (j === w) cls += ' new';
+
+                    if (qry && j !== 1) cls += ' dim';
+
+                    if (res && j === 1) cls += ' hl';
+
+                    setC(el, f(vals[j][g]), cls);
+
+                    if (j === w) pop(el, 300 + g * 150);
+
+                } else setC(el, '', 'ghost');
+
+            }
+
+
+
+            // scores
+
+            setC(G.get(5, 0), qry ? 'score qᵀkⱼ' : '', 'lbl');
+
+            for (let j = 0; j < 3; j++) {
+
+                const el = G.get(5, 3 + j);
+
+                if (qry) setC(el, j === 1 ? 1 : 0, 'score ' + (j === 1 ? 'on' : 'off'));
+
+                else setC(el, '', 'blank');
+
+            }
+
+
+
+            // output
+
+            setC(G.get(0, 7), res ? '<b>Mq</b><small>Emma</small>' : '', 'hdr');
+
+            setC(G.get(3, 6), res ? '=' : '', 'sym');
+
+            for (let g = 0; g < 3; g++) {
+
+                const el = G.get(2 + g, 7);
+
+                if (res) { setC(el, f(vals[1][g]), 'out'); pop(el, 200 + g * 150); }
+
+                else setC(el, '', 'blank');
+
+            }
+
+        }
+
+        Stepper(root, captions, render);
+
+    })();
+
+
+
+    
+    /* =========================================================
+       DEMO 1.5: Orthogonal keys -> RMSNorm radius sqrt(2)
+       ========================================================= */
+    (function () {
+      const root = document.getElementById('demo-keynorm');
+      if (!root) return;
+      const stage = root.querySelector('.demo-stage');
+      const keys = [[1, .1], [-.1, 1]];
+      const norm = Math.sqrt(1.01);
+      const rms = Math.sqrt(1.01 / 2);
+      const normalized = keys.map(k => k.map(v => v / rms));
+      const energy = keys.map(k => k.map(v => 100 * v * v / 1.01));
+      const ox = 275, oy = 245, scale = 140;
+      const toXY = p => [ox + p[0] * scale, oy - p[1] * scale];
+
+      stage.innerHTML = `
+        <div class="rms-two-layout">
+          <div class="rms-two-plot">
+            <div class="ptitle">Two orthogonal indexing directions · same geometric scale</div>
+            <svg id="rms-two-svg" viewBox="0 0 550 490" role="img" aria-label="Cartesian grid with two orthogonal key vectors expanding toward the RMSNorm radius square root of two circle">
+              <defs>
+                <marker id="rms-blue-tip" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#3b82f6"/></marker>
+                <marker id="rms-red-tip" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#e86e66"/></marker>
+                <marker id="rms-gold-tip" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#c79022"/></marker>
+              </defs>
+              <g id="rms-grid" stroke="#e9edf2" stroke-width="1"></g>
+              <g stroke="#a5afbb" stroke-width="1.6">
+                <line x1="23" y1="245" x2="528" y2="245"/>
+                <line x1="275" y1="468" x2="275" y2="20"/>
+              </g>
+              <text x="510" y="234" class="rms-axis-label">e₁</text>
+              <text x="286" y="29" class="rms-axis-label">e₂</text>
+              <text x="282" y="261" class="rms-axis-label">0</text>
+              <circle id="rms-circle" cx="275" cy="245" r="198" fill="none" stroke="#8e88d8" stroke-width="2.2" stroke-dasharray="7 6" opacity="0"/>
+              <g id="rms-radius-text" opacity="0"><rect x="322" y="40" width="189" height="32" rx="7" fill="#f5f3ff"/><text x="331" y="61" class="rms-ring-label">RMSNorm: ‖x‖₂ = √2</text></g>
+              <g id="rms-projections" opacity="0" stroke-dasharray="5 5" stroke-width="1.8">
+                <line id="rms-proj-1a" stroke="#3b82f6"/><line id="rms-proj-1b" stroke="#3b82f6"/>
+                <line id="rms-proj-2a" stroke="#e86e66"/><line id="rms-proj-2b" stroke="#e86e66"/>
+              </g>
+              <path id="rms-right-angle" d="" fill="none" stroke="#a29ac6" stroke-width="1.8" opacity="0"/>
+              <line id="rms-key-1" x1="275" y1="245" x2="275" y2="245" stroke="#3b82f6" stroke-width="4.5" stroke-linecap="round" marker-end="url(#rms-blue-tip)"/>
+              <line id="rms-key-2" x1="275" y1="245" x2="275" y2="245" stroke="#e86e66" stroke-width="4.5" stroke-linecap="round" marker-end="url(#rms-red-tip)"/>
+              <circle id="rms-end-1" r="5" fill="#3b82f6"/><circle id="rms-end-2" r="5" fill="#e86e66"/>
+              <text id="rms-label-1" class="rms-vector-label" fill="#2563eb">k₁</text>
+              <text id="rms-label-2" class="rms-vector-label" fill="#c85b54">k₂</text>
+              <g id="rms-query-layer" opacity="0">
+                <line id="rms-query" stroke="#c79022" stroke-width="3" stroke-dasharray="5 5" marker-end="url(#rms-gold-tip)"/>
+                <text id="rms-query-label" fill="#ab7715" class="rms-vector-label">q̃ = k̃₁</text>
+              </g>
+            </svg>
+            <div class="rms-plot-legend"><span><i style="background:#3b82f6"></i>Key 1</span><span><i style="background:#e86e66"></i>Key 2</span><span><i style="background:#c79022"></i>Query (offset for visibility)</span></div>
+          </div>
+          <div class="rms-two-detail">
+            <div class="ptitle">Same directions, standardised lengths</div>
+            <div id="rms-two-status" class="rms-two-status"></div>
+            <div class="rms-energy-card">
+              <b>Squared-coordinate energy shares</b>
+              <div class="rms-energy-name">Key 1 · mostly e₁</div>
+              <div class="rms-energy-track"><div id="rms-energy-1a" style="background:#3b82f6"></div><div id="rms-energy-1b" style="background:#b5d5fe"></div></div>
+              <div class="rms-energy-nums" id="rms-energy-nums-1"></div>
+              <div class="rms-energy-name">Key 2 · mostly e₂</div>
+              <div class="rms-energy-track"><div id="rms-energy-2a" style="background:#efb0aa"></div><div id="rms-energy-2b" style="background:#e86e66"></div></div>
+              <div class="rms-energy-nums" id="rms-energy-nums-2"></div>
+            </div>
+            <div class="rms-two-math" id="rms-two-math"></div>
+            <p class="rms-two-footnote">The bars show squared magnitudes for the geometric intuition; the actual memory write uses the signed key coordinates.</p>
+          </div>
+        </div>`;
+
+      const find = id => stage.querySelector('#' + id);
+      const line = (el, a, b) => {
+        el.setAttribute('x1', a[0]); el.setAttribute('y1', a[1]);
+        el.setAttribute('x2', b[0]); el.setAttribute('y2', b[1]);
+      };
+      const grid = find('rms-grid');
+      let gridHTML = '';
+      for (let x=65; x<=485; x+=35) gridHTML += `<line x1="${x}" y1="28" x2="${x}" y2="460"/>`;
+      for (let y=35; y<=455; y+=35) gridHTML += `<line x1="28" y1="${y}" x2="520" y2="${y}"/>`;
+      grid.innerHTML = gridHTML;
+
+      const captions = [
+        '<b>1 / 6 — Start with two keys.</b> Blue k₁ = [1, 0.1] and coral k₂ = [−0.1, 1]. They are perpendicular because their dot product is zero.',
+        '<b>2 / 6 — Reveal their coordinates.</b> The dashed projections show how each key decomposes into the two independent axes. Key 2 has a small negative first component.',
+        '<b>3 / 6 — Compare energy shares.</b> Squaring the coordinates shows that roughly 99% of key 1’s squared magnitude lies along e₁, whereas roughly 99% of key 2’s lies along e₂.',
+        '<b>4 / 6 — Draw the target circle.</b> RMSNorm in 2D sets ‖x‖₂ = √2. The same circle is the destination for both vectors, no matter which direction they point.',
+        '<b>5 / 6 — Normalise both keys.</b> Both endpoints move outward along their original rays to the RMSNorm circle. The vectors remain orthogonal; only their lengths change.',
+        '<b>6 / 6 — Add the normalised query.</b> A query in key 1’s direction is normalised onto the same circle. Its orange dashed line is shifted slightly on-screen so it stays visible, but mathematically q̃ = k̃₁.'
+      ];
+
+      const ease = t => 1 - Math.pow(1-t,3);
+      const lerp = (a,b,t) => a + (b-a)*t;
+      let activeFrame = null, previousScale = 1;
+      const redraw = factor => {
+        for (let i=0;i<2;i++) {
+          const v = keys[i].map(x => x*factor), xy = toXY(v);
+          const id = i+1;
+          line(find('rms-key-'+id), [ox,oy], xy);
+          find('rms-end-'+id).setAttribute('cx',xy[0]);
+          find('rms-end-'+id).setAttribute('cy',xy[1]);
+          const lab = find('rms-label-'+id);
+          lab.textContent = factor>1.1 ? 'k̃'+(id===1?'₁':'₂') : 'k'+(id===1?'₁':'₂');
+          lab.setAttribute('x',xy[0]+(i===0?12:-26));
+          lab.setAttribute('y',xy[1]+(i===0?-14:-12));
+          line(find('rms-proj-'+id+'a'),[xy[0],oy],xy);
+          line(find('rms-proj-'+id+'b'),[ox,xy[1]],xy);
+        }
+        const a=toXY(keys[0].map(x=>x*factor));
+        const b=toXY(keys[1].map(x=>x*factor));
+        const r=22, ux=[(a[0]-ox)/Math.hypot(a[0]-ox,a[1]-oy),(a[1]-oy)/Math.hypot(a[0]-ox,a[1]-oy)];
+        const vx=[(b[0]-ox)/Math.hypot(b[0]-ox,b[1]-oy),(b[1]-oy)/Math.hypot(b[0]-ox,b[1]-oy)];
+        const x=ox+ux[0]*r,y=oy+ux[1]*r;
+        find('rms-right-angle').setAttribute('d',`M${x},${y} L${x+vx[0]*r},${y+vx[1]*r} L${ox+vx[0]*r},${oy+vx[1]*r}`);
+      };
+      const setStatus = (heading, body) => find('rms-two-status').innerHTML = `<strong>${heading}</strong><p>${body}</p>`;
+      const show = (id,v)=>{ find(id).style.opacity = v ? '1':'0'; };
+      const energyWidths = (el1,el2,arr)=>{el1.style.width=arr[0].toFixed(2)+'%';el2.style.width=arr[1].toFixed(2)+'%';};
+      function render(s){
+        const targetScale = s>=4 ? 1/rms : 1;
+        if(activeFrame!==null) cancelAnimationFrame(activeFrame);
+        const startScale=previousScale, t0=performance.now();
+        if(Math.abs(startScale-targetScale)>1e-6){
+          const tick=now=>{
+            const t=Math.min(1,(now-t0)/860);
+            redraw(lerp(startScale,targetScale,ease(t)));
+            if(t<1) activeFrame=requestAnimationFrame(tick);
+            else activeFrame=null;
+          };
+          activeFrame=requestAnimationFrame(tick);
+        } else redraw(targetScale);
+        previousScale=targetScale;
+
+        show('rms-projections',s>=1);
+        show('rms-right-angle',s>=1);
+        show('rms-circle',s>=3);
+        show('rms-radius-text',s>=3);
+        show('rms-query-layer',s>=5);
+        // q̃ has the identical mathematical endpoint; displace the visible overlay by 8 px.
+        const qEnd=toXY(normalized[0]);
+        line(find('rms-query'),[ox+8,oy+9],[qEnd[0]+8,qEnd[1]+9]);
+        find('rms-query-label').setAttribute('x',qEnd[0]-25);
+        find('rms-query-label').setAttribute('y',qEnd[1]+33);
+        const showBars=s>=2;
+        find('rms-energy-nums-1').style.opacity=showBars?'1':'.30';
+        find('rms-energy-nums-2').style.opacity=showBars?'1':'.30';
+        for(let i=0;i<2;i++){
+          const id=i+1, vals=showBars?energy[i]:[50,50];
+          energyWidths(find('rms-energy-'+id+'a'), find('rms-energy-'+id+'b'),vals);
+          find('rms-energy-nums-'+id).textContent=showBars ? `e₁: ${energy[i][0].toFixed(2)}% · e₂: ${energy[i][1].toFixed(2)}%`:'Reveal at step 3';
+        }
+        if(s===0){
+          setStatus('Two different directions','Both keys have length √1.01 ≈ 1.005, but one points mostly right, and the other mostly up.');
+          find('rms-two-math').textContent='k₁·k₂ = 1(−0.1) + 0.1(1) = 0';
+        } else if(s===1){
+          setStatus('Components reveal the write pattern','The key coordinates scale the columns of the outer-product memory update. Notice that k₂ contributes a negative amount to column 1.');
+          find('rms-two-math').textContent='M ← M + v₁k₁ᵀ + v₂k₂ᵀ';
+        } else if(s===2){
+          setStatus('Their energy points in different directions','Key 1 allocates about 99% of squared magnitude along e₁; key 2 allocates about 99% along e₂. RMS scaling preserves these proportions.');
+          find('rms-two-math').textContent='energy share = kᵢⱼ² / ‖kᵢ‖₂²';
+        } else if(s===3){
+          setStatus('One common target circle','In two dimensions, RMS(x) = 1 implies ‖x‖₂ = √2. The dashed purple ring is that target; it is not the unit circle.');
+          find('rms-two-math').textContent='RMS(k₁) = RMS(k₂) = √0.505 ≈ 0.7106';
+        } else if(s===4){
+          setStatus('Both keys move radially outward','Each key is divided by 0.7106: k̃₁ ≈ [1.407, 0.141] and k̃₂ ≈ [−0.141, 1.407]. Their dot product remains zero.');
+          find('rms-two-math').textContent='‖k̃₁‖₂ = ‖k̃₂‖₂ = √2';
+        } else {
+          setStatus('Query meets the same indexing direction','Normalise q = k₁ using RMSNorm too. Its score against k̃₁ becomes 2, while its score against the orthogonal k̃₂ stays 0.');
+          find('rms-two-math').textContent='q̃ᵀk̃₁ = 2   ·   q̃ᵀk̃₂ = 0';
+        }
+      }
+      Stepper(root, captions, render);
+    })();
+
+/* =========================================================
+
+       DEMO 2: Superposition with orthogonal keys
+
+       ========================================================= */
+
+    (function () {
+
+        const root = document.getElementById('demo2');
+
+        const G = mkGrid(root.querySelector('.demo-stage'), '84px 54px 26px 84px 84px 22px 60px');
+
+        const feats = ['Space', 'Castle'];
+
+        const genres = ['Sci-Fi', 'Romance'];
+
+        const books = ['Dune', 'Jane Eyre'];
+
+        const V = [[1, 0], [0, 1]];
+
+        // Same orthogonal directions as Example A, now RMS-normalised.
+        // For either raw key [1,.1] or [-.1,1], RMS = sqrt(1.01/2).
+        const gain = Math.sqrt(2 / 1.01);
+        const K = [[gain, .1 * gain], [-.1 * gain, gain]];
+        const Q = K[0].slice();
+
+
+
+        const captions = [
+            '<b>Empty memory.</b> We are continuing Example A after RMSNorm. Each key has a fixed RMS of 1 and Euclidean length √2. The two feature columns are shared, rather than one column per book.',
+            '<b>Dune arrives.</b> The RMS-normalised key k̃₁ ≈ [1.407, 0.141] scales the Sci-Fi value across the two columns. These numbers are <i>signed write coefficients</i>, not probabilities; normalisation preserves the original direction.',
+            '<b>Jane Eyre arrives.</b> k̃₂ ≈ [−0.141, 1.407]. Its negative first component is preserved. The two directions remain orthogonal: k̃₁ᵀk̃₂ = 0. Its Romance value accumulates into the same memory matrix.',
+            '<b>Normalised query.</b> q̃ = k̃₁ ≈ [1.407, 0.141]. Reading each memory column multiplies its content by the corresponding query coordinate.',
+            '<b>Retrieve.</b> The Sci-Fi row becomes 2.00 while the Romance row becomes 0.00. Because ||k̃₁||² = 2 and k̃₂ᵀk̃₁ = 0, we get M̃q̃ = 2v₁ + 0v₂. Normalisation changes the scale, not the zero-crosstalk result.'
+        ];
+
+
+
+        function render(s) {
+
+            const w = s === 1 ? 0 : (s === 2 ? 1 : -1);
+
+            const filled = s >= 1, qry = s >= 3, res = s >= 4;
+
+
+
+            genres.forEach((gn, g) => setC(G.get(2 + g, 0), gn, 'lbl'));
+
+            feats.forEach((fn, j) => setC(G.get(0, 3 + j), '<b>' + fn + '</b><small>feature ' + (j + 1) + '</small>', 'hdr'));
+
+
+
+            // incoming value
+
+            setC(G.get(0, 1), w >= 0 ? '<b>value v' + sub(w + 1) + '</b><small>' + books[w] + '</small>' : '', 'hdr');
+
+            for (let g = 0; g < 2; g++) {
+
+                const el = G.get(2 + g, 1);
+
+                if (w >= 0) { setC(el, f(V[w][g]), 'val'); pop(el, g * 120); } else setC(el, '', 'blank');
+
+                setC(G.get(2 + g, 2), w >= 0 ? '→' : '', 'sym');
+
+            }
+
+
+
+            // key / query row
+
+            setC(G.get(1, 0), w >= 0 ? 'normalised k̃' + sub(w + 1) + 'ᵀ<br>(write coefficients)' : (qry ? 'normalised q̃ᵀ' : ''), 'lbl');
+
+            for (let j = 0; j < 2; j++) {
+
+                const el = G.get(1, 3 + j);
+
+                if (w >= 0) setC(el, f(K[w][j]), 'key bar on', Math.abs(K[w][j]) / 1.5);
+
+                else if (qry) setC(el, f(Q[j]), 'qry bar on', Math.abs(Q[j]) / 1.5);
+
+                else setC(el, '', 'blank');
+
+            }
+
+
+
+            // memory
+
+            for (let g = 0; g < 2; g++) for (let j = 0; j < 2; j++) {
+
+                const el = G.get(2 + g, 3 + j);
+
+                if (!filled) { setC(el, '', 'ghost'); continue; }
+
+                const M = (s >= 1 ? V[0][g] * K[0][j] : 0) + (s >= 2 ? V[1][g] * K[1][j] : 0);
+
+                if (qry) { setC(el, f(M * Q[j]), 'mem'); continue; }
+
+                const isNew = w >= 0 && V[w][g] !== 0;
+
+                setC(el, f(M), 'mem' + (isNew ? ' new' : ''));
+
+                if (isNew) pop(el, 350 + j * 350);
+
+            }
+
+
+
+            // output
+
+            setC(G.get(0, 6), res ? '<b>M̃q̃</b>' : '', 'hdr');
+
+            for (let g = 0; g < 2; g++) {
+
+                setC(G.get(2 + g, 5), res ? '=' : '', 'sym');
+
+                const el = G.get(2 + g, 6);
+
+                if (res) {
+
+                    let sum = 0;
+
+                    for (let j = 0; j < 2; j++) sum += (V[0][g] * K[0][j] + V[1][g] * K[1][j]) * Q[j];
+
+                    setC(el, f(sum), 'out'); pop(el, 200 + g * 250);
+
+                } else setC(el, '', 'blank');
+
+            }
+
+        }
+
+        Stepper(root, captions, render);
+
+    })();
+
+
+
+    /* =========================================================
+       DEMO 3: Crosstalk, the highest score loses the vote
+       ========================================================= */
+    (function () {
+        const root = document.getElementById('demo3');
+        const stage = root.querySelector('.demo-stage');
+
+        const gridLines = [];
+        for (let x = 25; x <= 325; x += 25) gridLines.push('<line x1="' + x + '" y1="18" x2="' + x + '" y2="292"/>');
+        for (let y = 25; y <= 300; y += 25) gridLines.push('<line x1="18" y1="' + y + '" x2="312" y2="' + y + '"/>');
+
+        const lattice1 = [], lattice2 = [];
+        for (let i = -3; i <= 3; i++) {
+            lattice1.push('<line id="d3-g1-' + (i + 3) + '"/>');
+            lattice2.push('<line id="d3-g2-' + (i + 3) + '"/>');
+        }
+
+        stage.innerHTML =
+        '<div class="d3">' +
+          '<div class="d3-left">' +
+            '<div class="ptitle">Original Cartesian frame → key-basis frame</div>' +
+            '<svg class="basis-space" viewBox="0 0 330 310">' +
+              '<defs>' +
+                '<marker id="d3-ah-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4c9be8"/></marker>' +
+                '<marker id="d3-ah-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e5736f"/></marker>' +
+                '<marker id="d3-ah-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2da44e"/></marker>' +
+                '<clipPath id="d3-clip"><rect x="18" y="18" width="294" height="274" rx="4"/></clipPath>' +
+              '</defs>' +
+              '<g clip-path="url(#d3-clip)" stroke="#e8ebef" stroke-width="1">' + gridLines.join('') + '</g>' +
+              '<line x1="18" y1="155" x2="312" y2="155" stroke="#b9c0c8" stroke-width="1.3"/>' +
+              '<line x1="165" y1="292" x2="165" y2="18" stroke="#b9c0c8" stroke-width="1.3"/>' +
+              '<text x="306" y="148" text-anchor="end" font-size="10.5" fill="#8a949e" font-family="sans-serif">e₁</text>' +
+              '<text x="171" y="29" font-size="10.5" fill="#8a949e" font-family="sans-serif">e₂</text>' +
+              '<g clip-path="url(#d3-clip)" stroke="#4c9be8" stroke-width="1.15" stroke-opacity=".23">' + lattice1.join('') + '</g>' +
+              '<g clip-path="url(#d3-clip)" stroke="#e5736f" stroke-width="1.15" stroke-opacity=".23">' + lattice2.join('') + '</g>' +
+              '<line id="d3-k1" stroke="#4c9be8" stroke-width="3" marker-end="url(#d3-ah-b)"/>' +
+              '<line id="d3-k2" stroke="#e5736f" stroke-width="3" marker-end="url(#d3-ah-r)"/>' +
+              '<line id="d3-q" stroke="#2da44e" stroke-width="3" stroke-dasharray="6,4" marker-end="url(#d3-ah-g)"/>' +
+              '<text id="d3-t1" font-size="12" fill="#4c9be8" font-family="sans-serif">k₁</text>' +
+              '<text id="d3-t2" font-size="12" fill="#e5736f" font-family="sans-serif">k₂</text>' +
+              '<text id="d3-tq" font-size="12" fill="#2da44e" font-family="sans-serif">q = k₁</text>' +
+              '<text id="d3-cos" x="27" y="38" font-size="11" fill="#555" font-family="sans-serif"></text>' +
+              '<text x="27" y="55" font-size="10.5" fill="#777" font-family="sans-serif">colored lattice = span{k₁,k₂}</text>' +
+            '</svg>' +
+            '<div class="basis-scorebox" id="d3-geomscore"></div>' +
+            '<div class="basis-explainer">The gray grid stays fixed. The colored lattice is generated by integer combinations of k₁ and k₂. Increasing α shears the key basis toward a collapsed, ambiguous direction.</div>' +
+          '</div>' +
+          '<div class="d3-right">' +
+            '<div class="legend"><i class="b1"></i>Book 1: Sci-Fi 0.8 · Romance 0.2 <i class="b2"></i>Book 2: Sci-Fi 0.1 · Romance 0.9</div>' +
+            '<div class="panel" id="d3-pa">' +
+              '<div class="ptitle">① Score of each book &nbsp;(qᵀkᵢ)</div>' +
+              '<div class="brow"><span class="blab">Book 1</span><div class="btrack"><div class="bseg b1" id="d3-s1"></div></div><span class="bval" id="d3-s1v"></span></div>' +
+              '<div class="brow"><span class="blab">Book 2</span><div class="btrack"><div class="bseg b2" id="d3-s2"></div></div><span class="bval" id="d3-s2v"></span></div>' +
+            '</div>' +
+            '<div class="panel" id="d3-pb">' +
+              '<div class="ptitle">② What each book adds to the output &nbsp;(score × value)</div>' +
+              '<div class="brow"><span class="blab">Sci-Fi</span><div class="btrack"><div class="bseg b1" id="d3-a0"></div><div class="bseg b2" id="d3-b0"></div></div><span class="bval" id="d3-t0"></span></div>' +
+              '<div class="brow"><span class="blab">Romance</span><div class="btrack"><div class="bseg b1" id="d3-a1"></div><div class="bseg b2" id="d3-b1"></div></div><span class="bval" id="d3-t1v"></span></div>' +
+            '</div>' +
+            '<div class="panel" id="d3-pc"><div class="verdict" id="d3-v"></div></div>' +
+            '<div class="panel slider-row" id="d3-ps">' +
+              '<div class="ptitle">Overlap parameter α &nbsp;(k₁ = [1, α], k₂ = [α, 1])</div>' +
+              '<span><b>α</b> is the off-axis component each key borrows from the other coordinate.<br>0 = orthogonal &nbsp;·&nbsp; <b id="d3-av">0.50</b> &nbsp;·&nbsp; 1 = identical</span>' +
+              '<input type="range" id="d3-slider" min="0" max="1" step="0.05" value="0.5">' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+        const $ = id => stage.querySelector('#' + id);
+        const V1 = [.8, .2], V2 = [.1, .9];
+        let sl = 0.5;
+
+        const captions = [
+            '<b>Setup.</b> Gray is the original Cartesian grid. The colored lattice is the coordinate frame generated by k₁ and k₂. With α = 0.5 the basis is already oblique: k₁ = [1,0.5] and k₂ = [0.5,1]. The green query is drawn separately, but it lies on k₁ because q = k₁.',
+            '<b>Scores are geometric.</b> The query has inner product 1.25 with k₁ and 1.0 with k₂. Those two numbers are written directly beside the graph and become the retrieval weights.',
+            '<b>But retrieval is not argmax.</b> Mq adds up <i>every</i> value, weighted by its score. Book 2\'s score of 1.0 is only slightly lower, so its Romance-heavy value gets almost the same weight as Book 1\'s.',
+            '<b>The sum.</b> Sci-Fi: 1.00 + 0.10 = 1.10. Romance: 0.25 + 0.90 = 1.15. The output reads as Romance. The book with the highest score lost the vote, because the undesired contributions piled up.',
+            '<b>Try α.</b> α is the off-axis component in k₁=[1,α], k₂=[α,1]. At α=0 the colored lattice is Cartesian and the keys are orthogonal. As α grows the lattice shears, the basis vectors lean together, and crosstalk grows. At α=1 the two keys collapse onto the same direction.'
+        ];
+
+        function calc(a) {
+            const s1 = 1 + a * a, s2 = 2 * a;
+            const c1 = V1.map(x => x * s1), c2 = V2.map(x => x * s2);
+            return { s1, s2, c1, c2, tot: [c1[0] + c2[0], c1[1] + c2[1]] };
+        }
+
+        function setLine(el, x1, y1, x2, y2) {
+            el.setAttribute('x1', x1); el.setAttribute('y1', y1);
+            el.setAttribute('x2', x2); el.setAttribute('y2', y2);
+        }
+
+        function xy(v, ox, oy, S) { return [ox + S * v[0], oy - S * v[1]]; }
+
+        function updateLattice(a) {
+            const ox = 165, oy = 155, S = 88, t = 3.7;
+            const k1 = [1, a], k2 = [a, 1];
+            for (let n = -3; n <= 3; n++) {
+                let p1 = [n*k1[0] - t*k2[0], n*k1[1] - t*k2[1]];
+                let p2 = [n*k1[0] + t*k2[0], n*k1[1] + t*k2[1]];
+                let a1 = xy(p1,ox,oy,S), a2 = xy(p2,ox,oy,S);
+                setLine($('d3-g1-' + (n+3)), a1[0],a1[1],a2[0],a2[1]);
+
+                p1 = [n*k2[0] - t*k1[0], n*k2[1] - t*k1[1]];
+                p2 = [n*k2[0] + t*k1[0], n*k2[1] + t*k1[1]];
+                a1 = xy(p1,ox,oy,S); a2 = xy(p2,ox,oy,S);
+                setLine($('d3-g2-' + (n+3)), a1[0],a1[1],a2[0],a2[1]);
+            }
+        }
+
+        const show = (id, on) => $(id).classList.toggle('show', on);
+        const seg = (el, v, scale) => {
+            const pct = Math.max(0, Math.min(100, v / scale * 100));
+            el.style.width = pct + '%';
+            el.textContent = pct >= 6 ? f(v) : '';
+        };
+
+        function render(s) {
+            const a = s === 4 ? sl : 0.5;
+            const r = calc(a);
+            const scale = s === 4 ? 2.4 : 1.4;
+
+            show('d3-pa', s >= 1); show('d3-pb', s >= 2); show('d3-pc', s >= 3); show('d3-ps', s === 4);
+
+            const S = 88, ox = 165, oy = 155;
+            const k1 = xy([1,a],ox,oy,S), k2 = xy([a,1],ox,oy,S);
+            const q = xy([.78, .78*a],ox,oy,S);
+            setLine($('d3-k1'), ox, oy, k1[0], k1[1]);
+            setLine($('d3-k2'), ox, oy, k2[0], k2[1]);
+            setLine($('d3-q'), ox, oy, q[0], q[1]);
+            updateLattice(a);
+
+            $('d3-t1').setAttribute('x', k1[0] + 5); $('d3-t1').setAttribute('y', k1[1] + 13);
+            $('d3-t2').setAttribute('x', k2[0] - 6); $('d3-t2').setAttribute('y', k2[1] - 6);
+            $('d3-t2').setAttribute('text-anchor', 'end');
+            $('d3-tq').setAttribute('x', q[0] - 5); $('d3-tq').setAttribute('y', q[1] + 18);
+            $('d3-tq').setAttribute('text-anchor', 'end');
+
+            const cos = 2*a/(1+a*a);
+            $('d3-cos').textContent = 'α = ' + a.toFixed(2) + '   ·   cos θ = ' + cos.toFixed(2);
+            $('d3-geomscore').innerHTML =
+                '<b>Query similarity</b><br>' +
+                'qᵀk₁ = 1 + α² = <b style="color:#2da44e">' + f(r.s1) + '</b><br>' +
+                'qᵀk₂ = 2α = <b>' + f(r.s2) + '</b>';
+
+            seg($('d3-s1'), r.s1, scale); seg($('d3-s2'), r.s2, scale);
+            $('d3-s1v').innerHTML = f(r.s1) + (r.s1 > r.s2 + 1e-9 ? ' <b style="color:#2da44e">★ top</b>' : '');
+            $('d3-s2v').textContent = f(r.s2);
+
+            for (let g = 0; g < 2; g++) {
+                seg($('d3-a' + g), r.c1[g], scale);
+                seg($('d3-b' + g), r.c2[g], scale);
+            }
+
+            const win = r.tot[0] >= r.tot[1] ? 0 : 1;
+            const tot = (g) => s >= 3
+                ? '= ' + (g === win ? '<b style="color:#d73a49">' + f(r.tot[g]) + ' ◀</b>' : f(r.tot[g]))
+                : '';
+            $('d3-t0').innerHTML = tot(0);
+            $('d3-t1v').innerHTML = tot(1);
+
+            const v = $('d3-v');
+            const leak = 'Book 2 leaks <b>+' + f(r.c2[0]) + '</b> into Sci-Fi and <b>+' + f(r.c2[1]) + '</b> into Romance.';
+            if (r.tot[1] > r.tot[0]) {
+                v.className = 'verdict';
+                v.innerHTML = 'Mq reads as <b>Romance</b> (' + f(r.tot[1]) + ' vs ' + f(r.tot[0]) + '). Wrong book, even though Book 1 had the highest score. ' + leak;
+            } else {
+                v.className = 'verdict ok';
+                v.innerHTML = 'Mq reads as <b>Sci-Fi</b> (' + f(r.tot[0]) + ' vs ' + f(r.tot[1]) + '), but the answer is contaminated. ' + leak;
+            }
+        }
+
+        const slider = $('d3-slider');
+        slider.addEventListener('input', () => {
+            sl = +slider.value;
+            $('d3-av').textContent = sl.toFixed(2);
+            render(4);
+        });
+
+        Stepper(root, captions, render);
+    })();
+
+
+
+    /* Separate score normalisation from key/query vector normalisation. */
+    (function () {
+      const root=document.getElementById('demo-score-norm');
+      if(!root)return;
+      const s=[2,1,.5], names=['Book 1','Book 2','Book 3'];
+      const col=['#4c9be8','#e5736f','#8b5cf6'];
+      const v=[[1,0],[0,1],[.5,.5]];
+      const z=s.reduce((a,b)=>a+b,0), w=s.map(x=>x/z);
+      const sum=(a)=>v[0].map((_,j)=>a.reduce((acc,t,i)=>acc+t*v[i][j],0));
+      const raw=sum(s),normal=sum(w);
+      const fmt=x=>x.toFixed(3);
+      const caps=[
+        '<b>1 / 5 — Raw scores.</b> Suppose three stored values receive scores 2.0, 1.0 and 0.5. In ordinary outer-product retrieval, all three scores directly multiply their corresponding values.',
+        '<b>2 / 5 — Add their contributions.</b> The raw retrieval is 2v₁ + 1v₂ + 0.5v₃. These are coefficients, not percentages; they sum to 3.5 rather than 1.',
+        '<b>3 / 5 — Find the normalising denominator.</b> Add the nonnegative scores: Z = 2 + 1 + 0.5 = 3.5. The next step will express each score as a fraction of that total.',
+        '<b>4 / 5 — Turn scores into shares.</b> Divide each score by Z: the weights become 57.1%, 28.6%, 14.3%. Now the shares sum to 100%.',
+        '<b>5 / 5 — A weighted average, not a cleaner match.</b> The output is now 0.571v₁ + 0.286v₂ + 0.143v₃. Only the common scale changed; the ratios between memories remain identical. Overlap can still cause noise.'
+      ];
+      function render(step){
+        const normalized=step>=3;
+        const current=normalized?w:s;
+        document.getElementById('score-w-heading').textContent=normalized?'Normalised retrieval weights':'Raw retrieval scores';
+        document.getElementById('score-w-bars').innerHTML=current.map((n,i)=>`<div class="score-w-bar"><span>${names[i]}</span><div class="score-w-track"><div class="score-w-fill" style="width:${(normalized?n*100:s[i]/2*100).toFixed(1)}%;background:${col[i]}"></div></div><b>${normalized?(n*100).toFixed(1)+'%':s[i].toFixed(1)}</b></div>`).join('');
+        const total=document.getElementById('score-w-total');
+        total.textContent=step>=2?(normalized?'Weight total = 1.000 = 100%':'Score total Z = 2.0 + 1.0 + 0.5 = 3.5'):'Weights not yet normalised (sum = 3.5)';
+        document.getElementById('score-w-equation').textContent=normalized?'wᵢ = sᵢ / Z;   Z = 3.5':'Mq = 2v₁ + 1v₂ + 0.5v₃';
+        document.getElementById('score-w-vector').textContent=normalized?`ȳ = [${fmt(normal[0])}, ${fmt(normal[1])}]ᵀ`:`Mq = [${fmt(raw[0])}, ${fmt(raw[1])}]ᵀ`;
+        const msg=[
+          'The score measures how strongly the query retrieves each stored value.',
+          'A weighted sum is already taking place — it just has no controlled total yet.',
+          'A single positive denominator will convert every score into a comparable relative share.',
+          'Now “57.1%” has a precise meaning: 57.1% of the total retrieval weight goes to Book 1.',
+          'Dividing by Z rescales the output, but cannot make a competing key quieter relative to the winner.'
+        ];
+        document.getElementById('score-w-insight').textContent=msg[step];
+      }
+      Stepper(root,caps,render);
+    })();
+
+    /* Preview: temperature-scaled softmax over nearby similarity scores. */
+    (function () {
+      const values=[1.00,.97,.94];
+      const colors=['#8b5cf6','#4c9be8','#e5736f'];
+      const slider=document.getElementById('softmax-temperature');
+      const a=document.getElementById('cosine-bar-list');
+      const b=document.getElementById('softmax-bar-list');
+      function bars(vals,percent){return vals.map((x,i)=>`<div class="norm-score-line"><span>Book ${i+1}</span><div class="norm-score-track"><div class="norm-score-fill" style="width:${(percent?x*100:x*100).toFixed(1)}%;background:${colors[i]}"></div></div><b>${percent?(x*100).toFixed(1)+'%':x.toFixed(2)}</b></div>`).join('');}
+      function render(){const tau=+slider.value;const exps=values.map(s=>Math.exp((s-Math.max(...values))/tau));const z=exps.reduce((x,y)=>x+y,0);const weights=exps.map(x=>x/z);a.innerHTML=bars(values,false);b.innerHTML=bars(weights,true);document.getElementById('softmax-temp-value').textContent=tau.toFixed(2);document.getElementById('softmax-summary').innerHTML=`At τ = <b>${tau.toFixed(2)}</b>, Book 1 receives <b>${(weights[0]*100).toFixed(1)}%</b> of the weight, compared with ${(weights[1]*100).toFixed(1)}% and ${(weights[2]*100).toFixed(1)}% for the nearby alternatives. The scores remain in the same order: softmax changes their <em>relative influence</em>, not their ranking.`;}
+      slider.addEventListener('input',render);render();
+    })();
+
+    </script>
+
+
+
+</body>
+
+</html>
